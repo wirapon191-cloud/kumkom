@@ -1906,17 +1906,91 @@ window.saveMoveAndTacticToCloud = async function(payload) {
     }
 
     // 1. อัปเดตคำทำแต้มสูงทันทีเมื่อผู้เล่นกดยืนยัน
-const topUpdates = {};
-  for (const wObj of wordsArr) {
-    const w = wObj && wObj.word ? String(wObj.word).trim() : '';
-    const pts = Math.max(Number(wObj && wObj.score) || 0, totalScore >= 30 ? totalScore : 0);
-    if (w.length >= 2 && pts >= 18 && /^[ก-๛]+$/.test(w)) {
-      topUpdates[w] = pts;
-      const wordDocRef = doc(cloudDb, 'artifacts', cloudAppId, 'public', 'data', 'global_ai_words', w);
-      await setDoc(wordDocRef, { word: w, pts, updatedAt: now }, { merge: true });
+const allWordsColRef = collection(cloudDb, 'artifacts', cloudAppId, 'public', 'data', 'global_all_words');
+    for (const wObj of wordsArr) {
+      const w = wObj && wObj.word ? String(wObj.word).trim() : '';
+      const wScore = Number(wObj && wObj.score) || 0;
+      if (w.length >= 2 && /^[ก-๛]+$/.test(w)) {
+        await addDoc(allWordsColRef, {
+          timestamp: now,
+          dateStr: new Date(now).toLocaleString('th-TH'),
+          player: playerName,
+          word: w,
+          wordScore: wScore,
+          totalTurnScore: totalScore
+        });
+      }
     }
+
+    // 1. อัปเดตคำทำแต้มสูงทันทีเมื่อผู้เล่นกดยืนยัน
+    const topUpdates = {};
+    for (const wObj of wordsArr) {
+      const w = wObj && wObj.word ? String(wObj.word).trim() : '';
+      const pts = Math.max(Number(wObj && wObj.score) || 0, totalScore >= 30 ? totalScore : 0);
+      if (w.length >= 2 && pts >= 18 && /^[ก-๛]+$/.test(w)) {
+        topUpdates[w] = pts; if (window.aiCurator && typeof window.aiCurator.queueTopWord === 'function') {
+  window.aiCurator.queueTopWord(w, pts);
+}
+        const wordDocRef = doc(cloudDb, 'artifacts', cloudAppId, 'public', 'data', 'global_ai_words', w);
+        await setDoc(wordDocRef, { word: w, pts, updatedAt: now }, { merge: true });
+      }
+    }
+window.aiCurator = {
+  timer: null,
+  pendingTopWords: {},
+  lastRunAt: 0,
+
+  queueTopWord(word, pts) {
+    const clean = String(word || '').trim();
+    const score = Number(pts) || 0;
+    if (!/^[ก-๛]{2,}$/.test(clean) || score <= 0) return;
+    if (typeof NON_RID_EXCLUDED_WORDS !== 'undefined' && NON_RID_EXCLUDED_WORDS.has(clean)) return;
+    if (score > (this.pendingTopWords[clean] || 0)) {
+      this.pendingTopWords[clean] = score;
+    }
+    this.scheduleMaintenance(1500);
+  },
+
+  scheduleMaintenance(delayMs = 1500) {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      this.runMaintenance().catch(() => {});
+    }, delayMs);
+  },
+
+  async runMaintenance({ decayFactor = 0.95 } = {}) {
+    const now = Date.now();
+    // 1) ทำความสะอาดรายการคำเพิ่ม/คำลบให้ไม่ชนกัน
+    if (Array.isArray(window.cloudRemovedWords) && Array.isArray(window.cloudAddedWords)) {
+      const removedSet = new Set(window.cloudRemovedWords.map((x) => x && x.word).filter(Boolean));
+      window.cloudAddedWords = window.cloudAddedWords.filter((x) => x && !removedSet.has(x.word));
+    }
+
+    // 2) ลดน้ำหนักเคสพลาดเก่าแบบนุ่มนวล (เฉพาะเมื่อห่างจากการรันล่าสุดอย่างน้อย 60 วิ)
+    if (now - this.lastRunAt > 60000 && typeof decayAiAutoTuningWeights === 'function') {
+      decayAiAutoTuningWeights(decayFactor);
+    }
+
+    // 3) ส่งก้อนสำรองที่ค้างอยู่แบบรวมก้อนเดียว
+    const batch = { ...this.pendingTopWords };
+    this.pendingTopWords = {};
+    this.lastRunAt = now;
+
+    if (typeof syncBackupBundlesToCloud === 'function') {
+      await syncBackupBundlesToCloud(Object.keys(batch).length ? batch : null);
+    }
+  },
+
+  getHealthReport() {
+    return {
+      backupTopWordsCount: Object.keys(window.cloudBackupTopWords || {}).length,
+      queuedWordsCount: Object.keys(this.pendingTopWords || {}).length,
+      penaltyWeights: window.cachedAiPenaltyWeights || null,
+      tacticDynBonus: window.cachedAiTacticDynBonus || null,
+      lastRunAt: this.lastRunAt
+    };
   }
-  if (Object.keys(topUpdates).length > 0) syncBackupBundlesToCloud(topUpdates);
+};
 
     // 2. บันทึกเทคนิคการลง (tactics) และข้อมูลเชิงลึกเพื่อนำไปพัฒนา AI ต่อ
     if (totalScore >= 20 || tactics.length > 0) {
@@ -6937,7 +7011,9 @@ function checkAndHandleGameEnd() {
     openGameOverModal();
     if (typeof window.saveCompletedMatchToCloud === 'function') {
       window.saveCompletedMatchToCloud();
-    }
+    } if (window.aiCurator && typeof window.aiCurator.runMaintenance === 'function') {
+  window.aiCurator.runMaintenance({ decayFactor: 0.9 });
+}
     return true;
   }
 
