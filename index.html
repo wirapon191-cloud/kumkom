@@ -1856,7 +1856,9 @@ async function initCloudBackend() {
     if (cloudReady) {
       await loadBackupBundlesFromCloud();
       await window.syncGlobalAiWordsFromCloud();
-      startRealtimeAiLearningListeners();subscribeBackupBundlesRealtime();
+      startRealtimeAiLearningListeners();subscribeBackupBundlesRealtime();if (window.aiStrategyHub && typeof window.aiStrategyHub.subscribeRealtime === 'function') {
+  window.aiStrategyHub.subscribeRealtime();
+}
     }
     return cloudReady;
   } catch (err) {
@@ -1874,7 +1876,127 @@ async function ensureCloudConnected() {
   await loadBackupBundlesFromCloud();
   return await initCloudBackend();
 }
+window.aiStrategyHub = {
+  timer: null,
+  unsub: null,
+  pendingDelta: {},
+  stats: {
+    parallel: { count: 0, totalScore: 0, avg: 0 },
+    mult5x: { count: 0, totalScore: 0, avg: 0 },
+    mult4x: { count: 0, totalScore: 0, avg: 0 },
+    mult3w: { count: 0, totalScore: 0, avg: 0 },
+    bingo: { count: 0, totalScore: 0, avg: 0 },
+    replace: { count: 0, totalScore: 0, avg: 0 },
+    blockHigh: { count: 0, totalScore: 0, avg: 0 }
+  },
 
+  recordMove(tactics = [], score = 0) {
+    const pts = Number(score) || 0;
+    if (!Array.isArray(tactics) || tactics.length === 0 || pts <= 0) return;
+
+    const mapTagToKey = (tag) => {
+      const s = String(tag || '').trim();
+      if (!s) return null;
+      if (s.includes('พาด') || s.includes('parallel')) return 'parallel';
+      if (s.includes('5x') || s.includes('PL')) return 'mult5x';
+      if (s.includes('4x') || s.includes('QL')) return 'mult4x';
+      if (s.includes('3x') || s.includes('TW') || s.includes('3 เท่า')) return 'mult3w';
+      if (s.includes('BINGO') || s.includes('บิงโก')) return 'bingo';
+      if (s.includes('แทนที่') || s.includes('replace')) return 'replace';
+      if (s.includes('กัน') || s.includes('ปิด')) return 'blockHigh';
+      // ถ้าเจอการลง/แท็กแบบใหม่ ให้สร้างคีย์ใหม่เพื่อบันทึกไว้เรียนรู้ต่อทันที
+      const slug = s.toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9ก-๛_]/g, '').slice(0, 40);
+      return slug ? `custom:${slug}` : null;
+    };
+
+    const keys = [...new Set(tactics.map(mapTagToKey).filter(Boolean))];
+    if (keys.length === 0) return;
+
+    for (const k of keys) {
+      if (!this.pendingDelta[k]) this.pendingDelta[k] = { count: 0, totalScore: 0 };
+      this.pendingDelta[k].count += 1;
+      this.pendingDelta[k].totalScore += pts;
+
+      // อัปเดตในเครื่องทันที (รองรับทั้งกลยุทธ์หลักและกลยุทธ์ใหม่ custom:*)
+      if (!this.stats[k]) {
+        this.stats[k] = { count: 0, totalScore: 0, avg: 0, isNew: k.startsWith('custom:') };
+      }
+      this.stats[k].count += 1;
+      this.stats[k].totalScore += pts;
+      this.stats[k].avg = Math.round(this.stats[k].totalScore / this.stats[k].count);
+    }
+
+    this.recomputeDynBonus();
+    this.scheduleFlush(1200);
+  },
+
+  getDiscoveredStrategies() {
+    return Object.entries(this.stats)
+      .filter(([k]) => k.startsWith('custom:'))
+      .reduce((acc, [k, v]) => { acc[k] = v; return acc; }, {});
+  },
+
+  recomputeDynBonus() {
+    const bonusOf = (key, maxBonus = 18) => {
+      const st = this.stats[key];
+      if (!st || st.count < 1) return 0;
+      return Math.max(0, Math.min(maxBonus, Math.round((st.avg - 15) * 0.35)));
+    };
+    window.cachedAiTacticDynBonus = {
+      parallel: bonusOf('parallel', 16),
+      mult5x: bonusOf('mult5x', 24),
+      mult4x: bonusOf('mult4x', 18),
+      mult3w: bonusOf('mult3w', 20),
+      bingo: bonusOf('bingo', 28),
+      replace: bonusOf('replace', 14)
+    };
+  },
+
+  scheduleFlush(delayMs = 1200) {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.flushToCloud().catch(() => {}), delayMs);
+  },
+
+  async flushToCloud() {
+    const delta = { ...this.pendingDelta };
+    this.pendingDelta = {};
+    if (Object.keys(delta).length === 0) return;
+
+    if (typeof ensureCloudConnected !== 'function' || !cloudDb || !cloudUser) return;
+    const ok = await ensureCloudConnected();
+    if (!ok) return;
+
+    try {
+      const stratRef = doc(cloudDb, 'artifacts', cloudAppId, 'public', 'data', 'global_ai_strategies', 'board_tactics_master');
+      await setDoc(stratRef, {
+        stats: this.stats,
+        tacticDynBonus: window.cachedAiTacticDynBonus || {},
+        updatedAt: Date.now()
+      }, { merge: true });
+    } catch (e) {}
+  },
+
+  subscribeRealtime() {
+    if (!cloudReady || !cloudDb || !cloudUser) return;
+    try {
+      if (this.unsub) this.unsub();
+      const stratRef = doc(cloudDb, 'artifacts', cloudAppId, 'public', 'data', 'global_ai_strategies', 'board_tactics_master');
+      this.unsub = onSnapshot(stratRef, (snap) => {
+        if (!snap.exists()) return;
+        const d = snap.data() || {};
+        if (d.stats && typeof d.stats === 'object') {
+          this.stats = { ...this.stats, ...d.stats };
+        }
+        if (d.tacticDynBonus && typeof d.tacticDynBonus === 'object') {
+          window.cachedAiTacticDynBonus = {
+            ...(window.cachedAiTacticDynBonus || {}),
+            ...d.tacticDynBonus
+          };
+        }
+      }, () => {});
+    } catch (e) {}
+  }
+};
 window.saveMoveAndTacticToCloud = async function(payload) {
   const connected = await ensureCloudConnected();
   if (!connected || !cloudDb || !cloudUser) return;
@@ -1917,6 +2039,7 @@ window.saveMoveAndTacticToCloud = async function(payload) {
         await setDoc(wordDocRef, { word: w, pts, updatedAt: now }, { merge: true });
       }
     }
+    
 window.aiCurator = {
   timer: null,
   pendingTopWords: {},
@@ -1990,7 +2113,9 @@ window.aiCurator = {
         tactics,
         note: String(payload.note || '')
       });
-    }
+    }if (window.aiStrategyHub && typeof window.aiStrategyHub.recordMove === 'function') {
+  window.aiStrategyHub.recordMove(tactics, totalScore);
+}
   } catch (e) {}
 };
 
