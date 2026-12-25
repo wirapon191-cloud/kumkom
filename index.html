@@ -4592,7 +4592,7 @@ function evaluateAntiBingoTactics(evalRes, placements) {
           }
         }
         const dangerScale = adjacentLockedNearMult ? 1.35 : 0.9;
-        if (mult === 'PL') exposedMultPenalty += Math.round(54 * dangerScale); exposedMultPenalty += Number(window.cachedAiPenaltyWeights?.exposed5x) || 0;
+        if (mult === 'PL') { exposedMultPenalty += Math.round(54 * dangerScale); exposedMultPenalty += Number(window.cachedAiPenaltyWeights?.exposed5x) || 0; }
         else if (mult === 'TW') exposedMultPenalty += Math.round(38 * dangerScale);
         else if (mult === 'QL') exposedMultPenalty += Math.round(30 * dangerScale);
         else if (mult === 'DW') exposedMultPenalty += Math.round(16 * dangerScale);
