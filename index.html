@@ -2353,7 +2353,7 @@ window.openCloudHistoryModal = async function() {
     <div style="font-size:0.78rem;color:#86efac;margin-bottom:8px;margin-top:10px;">
       พบประวัติการแข่งขันออนไลน์ทั้งหมด <b>${matches.length} แมตช์</b> (เรียงจากล่าสุด) • AI เรียนรู้คำทำแต้มสูงแล้ว <b>${typeof aiLearningMemory !== 'undefined' ? aiLearningMemory.highScoringWords.size : 0} คำ</b>
     </div>
-    <div style="display:flex;flex-direction:column;gap:6px;">
+    <div style="display:flex;flex-direction:column;gap:6px;max-height:260px;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-right:4px;">
       ${matches.slice(0, 30).map((m, idx) => {
         const wordsPreview = (m.historyCompact || [])
           .filter((h) => h.pts > 0)
