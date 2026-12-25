@@ -1904,24 +1904,6 @@ window.saveMoveAndTacticToCloud = async function(payload) {
         });
       }
     }
-
-    // 1. อัปเดตคำทำแต้มสูงทันทีเมื่อผู้เล่นกดยืนยัน
-const allWordsColRef = collection(cloudDb, 'artifacts', cloudAppId, 'public', 'data', 'global_all_words');
-    for (const wObj of wordsArr) {
-      const w = wObj && wObj.word ? String(wObj.word).trim() : '';
-      const wScore = Number(wObj && wObj.score) || 0;
-      if (w.length >= 2 && /^[ก-๛]+$/.test(w)) {
-        await addDoc(allWordsColRef, {
-          timestamp: now,
-          dateStr: new Date(now).toLocaleString('th-TH'),
-          player: playerName,
-          word: w,
-          wordScore: wScore,
-          totalTurnScore: totalScore
-        });
-      }
-    }
-
     // 1. อัปเดตคำทำแต้มสูงทันทีเมื่อผู้เล่นกดยืนยัน
     const topUpdates = {};
     for (const wObj of wordsArr) {
