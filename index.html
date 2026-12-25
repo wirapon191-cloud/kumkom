@@ -1363,7 +1363,205 @@ window.cloudRemovedWords = [];
 window.cloudAllWords = [];
 const AI_TACTIC_WEIGHTS_CACHE_KEY = 'kumkom_ai_tactic_weights_v1';
 window.cachedAiTacticDynBonus = { parallel: 0, mult5x: 0, mult4x: 0, mult3w: 0, bingo: 0, replace: 0 };
-let cloudTacticDebounceTimer = null;
+let cloudTacticDebounceTimer = null; 
+  const AI_BACKUP_BUNDLE_CACHE_KEY = 'kumkom_ai_backup_bundle_v1';
+window.cloudBackupTopWords = {};
+let cloudBackupUnsub = null;
+
+function loadCachedBackupBundleToAi() {
+  try {
+    const raw = localStorage.getItem(AI_BACKUP_BUNDLE_CACHE_KEY);
+    if (!raw) return;
+    const bundle = JSON.parse(raw);
+    if (!bundle || typeof bundle !== 'object') return;
+
+    if (Array.isArray(bundle.addedWords) && typeof DICTIONARY_WORDS !== 'undefined') {
+      for (const w of bundle.addedWords) {
+        if (typeof w === 'string' && w.length >= 2) {
+          if (typeof NON_RID_EXCLUDED_WORDS !== 'undefined') NON_RID_EXCLUDED_WORDS.delete(w);
+          DICTIONARY_WORDS.add(w);
+        }
+      }
+    }
+    if (Array.isArray(bundle.removedWords) && typeof DICTIONARY_WORDS !== 'undefined') {
+      for (const w of bundle.removedWords) {
+        if (typeof w === 'string' && w.length >= 2) {
+          if (typeof NON_RID_EXCLUDED_WORDS !== 'undefined') NON_RID_EXCLUDED_WORDS.add(w);
+          DICTIONARY_WORDS.delete(w);
+        }
+      }
+    }
+    if (bundle.topWords && typeof bundle.topWords === 'object') {
+      window.cloudBackupTopWords = bundle.topWords;
+      if (typeof aiLearningMemory !== 'undefined') {
+        for (const [w, pts] of Object.entries(bundle.topWords)) {
+          const score = Number(pts) || 0;
+          if (w && score > (aiLearningMemory.highScoringWords.get(w) || 0)) {
+            aiLearningMemory.highScoringWords.set(w, score);
+          }
+        }
+      }
+    }
+  } catch (e) {}
+}
+
+async function syncBackupBundlesToCloud(extraWordsMap = null) {
+  const connected = await ensureCloudConnected();
+  if (!connected || !cloudDb || !cloudUser) return;
+  try {
+    const now = Date.now();
+    const addedWords = Array.from(new Set((window.cloudAddedWords || []).map((x) => x.word).filter(Boolean))).slice(0, 400);
+    const removedWords = Array.from(new Set((window.cloudRemovedWords || []).map((x) => x.word).filter(Boolean))).slice(0, 400);
+
+    const dictBackupRef = doc(cloudDb, 'artifacts', cloudAppId, 'public', 'data', 'backup_bundles', 'backup_dict_overrides');
+    await setDoc(dictBackupRef, { addedWords, removedWords, updatedAt: now }, { merge: true });
+
+    const topMap = { ...(window.cloudBackupTopWords || {}) };
+    if (typeof aiLearningMemory !== 'undefined' && aiLearningMemory.highScoringWords) {
+      const sorted = Array.from(aiLearningMemory.highScoringWords.entries())
+        .sort((a, b) => (Number(b[1]) || 0) - (Number(a[1]) || 0))
+        .slice(0, 250);
+      for (const [w, pts] of sorted) {
+        if ((Number(pts) || 0) > (Number(topMap[w]) || 0)) topMap[w] = Number(pts) || 0;
+      }
+    }
+    if (extraWordsMap && typeof extraWordsMap === 'object') {
+      for (const [w, pts] of Object.entries(extraWordsMap)) {
+        if ((Number(pts) || 0) > (Number(topMap[w]) || 0)) topMap[w] = Number(pts) || 0;
+      }
+    }
+
+    window.cloudBackupTopWords = topMap;
+    try {
+      localStorage.setItem(AI_BACKUP_BUNDLE_CACHE_KEY, JSON.stringify({ addedWords, removedWords, topWords: topMap, updatedAt: now }));
+    } catch (e) {}
+
+    const wordsBackupRef = doc(cloudDb, 'artifacts', cloudAppId, 'public', 'data', 'backup_bundles', 'backup_ai_top_words');
+    await setDoc(wordsBackupRef, {
+      topWords: topMap,
+      tacticDynBonus: window.cachedAiTacticDynBonus || {},
+      updatedAt: now
+    }, { merge: true });
+  } catch (e) {}
+}
+
+async function loadBackupBundlesFromCloud() {
+  const connected = await ensureCloudConnected();
+  if (!connected || !cloudDb || !cloudUser) return false;
+  try {
+    const colRef = collection(cloudDb, 'artifacts', cloudAppId, 'public', 'data', 'backup_bundles');
+    const snap = await getDocs(colRef);
+    const mergedBundle = { addedWords: [], removedWords: [], topWords: {} };
+
+    snap.forEach((docSnap) => {
+      const d = docSnap.data() || {};
+      if (docSnap.id === 'backup_dict_overrides') {
+        if (Array.isArray(d.addedWords)) mergedBundle.addedWords = d.addedWords;
+        if (Array.isArray(d.removedWords)) mergedBundle.removedWords = d.removedWords;
+      }
+      if (docSnap.id === 'backup_ai_top_words') {
+        if (d.topWords && typeof d.topWords === 'object') mergedBundle.topWords = d.topWords;
+        if (d.tacticDynBonus && typeof d.tacticDynBonus === 'object') {
+          window.cachedAiTacticDynBonus = {
+            parallel: Number(d.tacticDynBonus.parallel) || 0,
+            mult5x: Number(d.tacticDynBonus.mult5x) || 0,
+            mult4x: Number(d.tacticDynBonus.mult4x) || 0,
+            mult3w: Number(d.tacticDynBonus.mult3w) || 0,
+            bingo: Number(d.tacticDynBonus.bingo) || 0,
+            replace: Number(d.tacticDynBonus.replace) || 0
+          };
+        }
+      }
+    });
+
+    for (const w of mergedBundle.addedWords) {
+      if (typeof w === 'string' && w.length >= 2) {
+        if (typeof NON_RID_EXCLUDED_WORDS !== 'undefined') NON_RID_EXCLUDED_WORDS.delete(w);
+        if (typeof DICTIONARY_WORDS !== 'undefined') DICTIONARY_WORDS.add(w);
+      }
+    }
+    for (const w of mergedBundle.removedWords) {
+      if (typeof w === 'string' && w.length >= 2) {
+        if (typeof NON_RID_EXCLUDED_WORDS !== 'undefined') NON_RID_EXCLUDED_WORDS.add(w);
+        if (typeof DICTIONARY_WORDS !== 'undefined') DICTIONARY_WORDS.delete(w);
+      }
+    }
+
+    window.cloudBackupTopWords = mergedBundle.topWords;
+    if (typeof aiLearningMemory !== 'undefined') {
+      for (const [w, pts] of Object.entries(mergedBundle.topWords)) {
+        const score = Number(pts) || 0;
+        if (w && score > (aiLearningMemory.highScoringWords.get(w) || 0)) {
+          aiLearningMemory.highScoringWords.set(w, score);
+        }
+      }
+      if (typeof saveAiLearningMemory === 'function') saveAiLearningMemory();
+    }
+
+    try {
+      localStorage.setItem(AI_BACKUP_BUNDLE_CACHE_KEY, JSON.stringify({ ...mergedBundle, updatedAt: Date.now() }));
+    } catch (e) {}
+
+    if (typeof updatePreviewBox === 'function') updatePreviewBox();
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function subscribeBackupBundlesRealtime() {
+  if (!cloudReady || !cloudDb || !cloudUser) return;
+  try {
+    if (cloudBackupUnsub) cloudBackupUnsub();
+    const colRef = collection(cloudDb, 'artifacts', cloudAppId, 'public', 'data', 'backup_bundles');
+    cloudBackupUnsub = onSnapshot(colRef, (snap) => {
+      const mergedBundle = {
+        addedWords: (window.cloudAddedWords || []).map((x) => x.word),
+        removedWords: (window.cloudRemovedWords || []).map((x) => x.word),
+        topWords: { ...(window.cloudBackupTopWords || {}) }
+      };
+
+      snap.forEach((docSnap) => {
+        const d = docSnap.data() || {};
+        if (docSnap.id === 'backup_dict_overrides') {
+          if (Array.isArray(d.addedWords)) mergedBundle.addedWords = d.addedWords;
+          if (Array.isArray(d.removedWords)) mergedBundle.removedWords = d.removedWords;
+        }
+        if (docSnap.id === 'backup_ai_top_words' && d.topWords && typeof d.topWords === 'object') {
+          mergedBundle.topWords = { ...mergedBundle.topWords, ...d.topWords };
+        }
+      });
+
+      for (const w of mergedBundle.addedWords) {
+        if (typeof w === 'string' && w.length >= 2) {
+          if (typeof NON_RID_EXCLUDED_WORDS !== 'undefined') NON_RID_EXCLUDED_WORDS.delete(w);
+          if (typeof DICTIONARY_WORDS !== 'undefined') DICTIONARY_WORDS.add(w);
+        }
+      }
+      for (const w of mergedBundle.removedWords) {
+        if (typeof w === 'string' && w.length >= 2) {
+          if (typeof NON_RID_EXCLUDED_WORDS !== 'undefined') NON_RID_EXCLUDED_WORDS.add(w);
+          if (typeof DICTIONARY_WORDS !== 'undefined') DICTIONARY_WORDS.delete(w);
+        }
+      }
+
+      window.cloudBackupTopWords = mergedBundle.topWords;
+      if (typeof aiLearningMemory !== 'undefined') {
+        for (const [w, pts] of Object.entries(mergedBundle.topWords)) {
+          const score = Number(pts) || 0;
+          if (w && score > (aiLearningMemory.highScoringWords.get(w) || 0)) {
+            aiLearningMemory.highScoringWords.set(w, score);
+          }
+        }
+      }
+
+      try {
+        localStorage.setItem(AI_BACKUP_BUNDLE_CACHE_KEY, JSON.stringify({ ...mergedBundle, updatedAt: Date.now() }));
+      } catch (e) {}
+    }, () => {});
+  } catch (e) {}
+}
+
 const AI_AUTO_TUNING_KEY = 'kumkom_ai_auto_tuning_v2';
 window.cachedAiPenaltyWeights = {
   exposed5x: 0,
@@ -1656,8 +1854,9 @@ async function initCloudBackend() {
     updateCloudBadgeUI(cloudReady ? 'online' : 'offline');
 
     if (cloudReady) {
+      await loadBackupBundlesFromCloud();
       await window.syncGlobalAiWordsFromCloud();
-      startRealtimeAiLearningListeners();
+      startRealtimeAiLearningListeners();subscribeBackupBundlesRealtime();
     }
     return cloudReady;
   } catch (err) {
@@ -1672,6 +1871,7 @@ async function ensureCloudConnected() {
     cloudUser = cloudAuth.currentUser;
     return true;
   }
+  await loadBackupBundlesFromCloud();
   return await initCloudBackend();
 }
 
@@ -1706,14 +1906,17 @@ window.saveMoveAndTacticToCloud = async function(payload) {
     }
 
     // 1. อัปเดตคำทำแต้มสูงทันทีเมื่อผู้เล่นกดยืนยัน
-    for (const wObj of wordsArr) {
-      const w = wObj && wObj.word ? String(wObj.word).trim() : '';
-      const pts = Math.max(Number(wObj && wObj.score) || 0, totalScore >= 30 ? totalScore : 0);
-      if (w.length >= 2 && pts >= 18 && /^[ก-๛]+$/.test(w)) {
-        const wordDocRef = doc(cloudDb, 'artifacts', cloudAppId, 'public', 'data', 'global_ai_words', w);
-        await setDoc(wordDocRef, { word: w, pts, updatedAt: now }, { merge: true });
-      }
+const topUpdates = {};
+  for (const wObj of wordsArr) {
+    const w = wObj && wObj.word ? String(wObj.word).trim() : '';
+    const pts = Math.max(Number(wObj && wObj.score) || 0, totalScore >= 30 ? totalScore : 0);
+    if (w.length >= 2 && pts >= 18 && /^[ก-๛]+$/.test(w)) {
+      topUpdates[w] = pts;
+      const wordDocRef = doc(cloudDb, 'artifacts', cloudAppId, 'public', 'data', 'global_ai_words', w);
+      await setDoc(wordDocRef, { word: w, pts, updatedAt: now }, { merge: true });
     }
+  }
+  if (Object.keys(topUpdates).length > 0) syncBackupBundlesToCloud(topUpdates);
 
     // 2. บันทึกเทคนิคการลง (tactics) และข้อมูลเชิงลึกเพื่อนำไปพัฒนา AI ต่อ
     if (totalScore >= 20 || tactics.length > 0) {
@@ -1820,6 +2023,7 @@ window.refreshCloudDataManual = async function() {
     return;
   }
   const merged = await window.syncGlobalAiWordsFromCloud();
+  await loadBackupBundlesFromCloud();
   await window.openCloudHistoryModal();
   if (typeof showToast === 'function') {
     showToast(`อัปเดตประวัติออนไลน์แล้ว • AI เรียนรู้คำใหม่เพิ่ม ${merged} คำ`);
@@ -1844,7 +2048,7 @@ window.addCustomWordToCloud = async function() {
       await setDoc(ref, { word, action: 'add', updatedAt: Date.now() }, { merge: true });
     } catch (e) {}
   }
-  if (input) input.value = '';
+  if (input) input.value = '';  syncBackupBundlesToCloud();
   if (typeof showToast === 'function') showToast(`✅ เพิ่มคำว่า "${word}" เข้าพจนานุกรมออนไลน์แล้ว`);
   if (typeof window.openCloudHistoryModal === 'function') window.openCloudHistoryModal();
 };
@@ -1867,6 +2071,7 @@ window.removeCustomWordFromCloud = async function() {
       await setDoc(ref, { word, action: 'remove', updatedAt: Date.now() }, { merge: true });
     } catch (e) {}
   }
+  syncBackupBundlesToCloud();
   if (input) input.value = '';
   if (typeof showToast === 'function') showToast(`🚫 ลบคำว่า "${word}" ออกจากพจนานุกรมออนไลน์แล้ว`);
   if (typeof window.openCloudHistoryModal === 'function') window.openCloudHistoryModal();
@@ -7143,7 +7348,7 @@ Object.assign(window, {
 
 window.addEventListener('DOMContentLoaded', () => {
   try { loadAiLearningMemory(); } catch (e) {}
-  try { loadCachedAiTacticWeights(); } catch (e) {} try { loadAiAutoTuningWeights(); } catch (e) {}
+  try { loadCachedAiTacticWeights(); } catch (e) {} try { loadAiAutoTuningWeights(); } catch (e) {}try { loadCachedBackupBundleToAi(); } catch (e) {}
   try { bindSafeModalControls(); } catch (e) {}
   try { initScrollTopFab(); } catch (e) {}
   try { initGameState(); } catch (e) {}
