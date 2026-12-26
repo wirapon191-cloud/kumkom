@@ -1044,8 +1044,9 @@ body.theme-christmas .collapsed-bar {
   border-color: #fde047;
   box-shadow: 0 2px 0 rgba(250, 204, 21, 0.55), 0 0 12px rgba(220, 38, 38, 0.25);
 }
+/* ===== กระดานธีมคริสต์มาส: ขอบขาว-แดง + พื้นหลังเขียวเข้ม + ช่องวรรณยุกต์สีขาว ===== */
 
-/* ขอบกระดานลายลูกกวาดแคนดี้ (Candy Cane) */
+/* 1. กรอบนอกใหญ่: ลายลูกกวาดขาว-แดง (Candy Cane) + ขอบสีทอง */
 body.theme-christmas .board-stage {
   background: repeating-linear-gradient(
     -45deg,
@@ -1054,7 +1055,26 @@ body.theme-christmas .board-stage {
     #ffffff 10px,
     #ffffff 20px
   );
-  border-color: #fde047;
+  border: 2px solid #fde047;
+  padding: 6px; /* ปรับความหนาของขอบขาว-แดงรอบนอกได้ที่นี่ */
+  border-radius: 12px;
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.28);
+}
+
+/* 2. พื้นหลังด้านในระหว่างช่องกระดาน: สีเขียวเข้มเรียบ ๆ ไม่ลายตา */
+body.theme-christmas .board-grid,
+body.theme-christmas #board {
+  background: #14532d;
+  border-radius: 8px;
+}
+
+/* 3. ช่องวรรณยุกต์ / สระบน-ล่างบนกระดาน: พื้นหลังสีขาวสะอาดตา */
+body.theme-christmas .sub-mark-slot,
+body.theme-christmas .board-cell .sub-mark,
+body.theme-christmas .mark-slot {
+  background: #ffffff !important;
+  color: #111827 !important;
+  border-color: #94a3b8 !important;
 }
 
 body.theme-christmas .side-panel {
