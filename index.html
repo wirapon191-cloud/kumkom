@@ -1997,50 +1997,7 @@ window.aiStrategyHub = {
     } catch (e) {}
   }
 };
-window.saveMoveAndTacticToCloud = async function(payload) {
-  const connected = await ensureCloudConnected();
-  if (!connected || !cloudDb || !cloudUser) return;
-  try {
-    const now = Date.now();
-    const wordsArr = Array.isArray(payload.words) ? payload.words : [];
-    const totalScore = Number(payload.totalScore) || 0;
-    const tactics = Array.isArray(payload.tactics) ? payload.tactics : [];
-    const playerName = String(payload.player || 'ผู้เข้าแข่งขัน');
-
-    // 0. ส่งทุกคำศัพท์ที่กดยืนยันไปเก็บไว้ที่ศูนย์รวมข้อมูลทั้งหมด (global_all_words)
-    const allWordsColRef = collection(cloudDb, 'artifacts', cloudAppId, 'public', 'data', 'global_all_words');
-    for (const wObj of wordsArr) {
-      const w = wObj && wObj.word ? String(wObj.word).trim() : '';
-      const wScore = Number(wObj && wObj.score) || 0;
-      if (w.length >= 2 && /^[ก-๛]+$/.test(w)) {
-        await addDoc(allWordsColRef, {
-          word: w,
-          wordScore: wScore,
-          totalTurnScore: totalScore,
-          player: playerName,
-          tactics,
-          hasReplacement: Boolean(payload.hasReplacement),
-          bingoBonus: Number(payload.bingoBonus) || 0,
-          timestamp: now,
-          dateStr: new Date(now).toLocaleString('th-TH')
-        });
-      }
-    }
-    // 1. อัปเดตคำทำแต้มสูงทันทีเมื่อผู้เล่นกดยืนยัน
-    const topUpdates = {};
-    for (const wObj of wordsArr) {
-      const w = wObj && wObj.word ? String(wObj.word).trim() : '';
-      const pts = Math.max(Number(wObj && wObj.score) || 0, totalScore >= 30 ? totalScore : 0);
-      if (w.length >= 2 && pts >= 18 && /^[ก-๛]+$/.test(w)) {
-        topUpdates[w] = pts; if (window.aiCurator && typeof window.aiCurator.queueTopWord === 'function') {
-  window.aiCurator.queueTopWord(w, pts);
-}
-        const wordDocRef = doc(cloudDb, 'artifacts', cloudAppId, 'public', 'data', 'global_ai_words', w);
-        await setDoc(wordDocRef, { word: w, pts, updatedAt: now }, { merge: true });
-      }
-    }
-    
-window.aiCurator = {
+  window.aiCurator = {
   timer: null,
   pendingTopWords: {},
   lastRunAt: 0,
@@ -2096,7 +2053,49 @@ window.aiCurator = {
     };
   }
 };
+window.saveMoveAndTacticToCloud = async function(payload) {
+  const connected = await ensureCloudConnected();
+  if (!connected || !cloudDb || !cloudUser) return;
+  try {
+    const now = Date.now();
+    const wordsArr = Array.isArray(payload.words) ? payload.words : [];
+    const totalScore = Number(payload.totalScore) || 0;
+    const tactics = Array.isArray(payload.tactics) ? payload.tactics : [];
+    const playerName = String(payload.player || 'ผู้เข้าแข่งขัน');
 
+    // 0. ส่งทุกคำศัพท์ที่กดยืนยันไปเก็บไว้ที่ศูนย์รวมข้อมูลทั้งหมด (global_all_words)
+    const allWordsColRef = collection(cloudDb, 'artifacts', cloudAppId, 'public', 'data', 'global_all_words');
+    for (const wObj of wordsArr) {
+      const w = wObj && wObj.word ? String(wObj.word).trim() : '';
+      const wScore = Number(wObj && wObj.score) || 0;
+      if (w.length >= 2 && /^[ก-๛]+$/.test(w)) {
+        await addDoc(allWordsColRef, {
+          word: w,
+          wordScore: wScore,
+          totalTurnScore: totalScore,
+          player: playerName,
+          tactics,
+          hasReplacement: Boolean(payload.hasReplacement),
+          bingoBonus: Number(payload.bingoBonus) || 0,
+          timestamp: now,
+          dateStr: new Date(now).toLocaleString('th-TH')
+        });
+      }
+    }
+    // 1. อัปเดตคำทำแต้มสูงทันทีเมื่อผู้เล่นกดยืนยัน
+    const topUpdates = {};
+    for (const wObj of wordsArr) {
+      const w = wObj && wObj.word ? String(wObj.word).trim() : '';
+      const pts = Math.max(Number(wObj && wObj.score) || 0, totalScore >= 30 ? totalScore : 0);
+      if (w.length >= 2 && pts >= 18 && /^[ก-๛]+$/.test(w)) {
+        topUpdates[w] = pts; if (window.aiCurator && typeof window.aiCurator.queueTopWord === 'function') {
+  window.aiCurator.queueTopWord(w, pts);
+}
+        const wordDocRef = doc(cloudDb, 'artifacts', cloudAppId, 'public', 'data', 'global_ai_words', w);
+        await setDoc(wordDocRef, { word: w, pts, updatedAt: now }, { merge: true });
+      }
+    }
+    
     // 2. บันทึกเทคนิคการลง (tactics) และข้อมูลเชิงลึกเพื่อนำไปพัฒนา AI ต่อ
     if (totalScore >= 20 || tactics.length > 0) {
       const tacticsColRef = collection(cloudDb, 'artifacts', cloudAppId, 'public', 'data', 'global_ai_tactics');
@@ -6007,8 +6006,7 @@ function applySolverMove(idx) {
   showToast(`วางคำ "${move.words}" บนกระดานแล้ว กด ✓ ยืนยัน ได้ทันที`);
 }
 
-function rollbackUncommittedAiTiles() {if (typeof recordAiFailureCase === 'function') recordAiFailureCase('bad_replace');
-
+function rollbackUncommittedAiTiles() {
 
   for (let r = 0; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) {
