@@ -2412,7 +2412,10 @@ const riskFactor = Math.max(minRiskFloor, Math.min(0.8, baseRisk + aggroShift));
       if (typeof evaluateEndgameExact === 'function' && bagLeft === 0) {
         score += evaluateEndgameExact(cand, aiRack, bagLeft);
       }
-
+// 2.6) Pattern Snapshot AI: หลีกเลี่ยงตำแหน่งวางที่มักโดนแทนที่เบี้ยเก่าจากประวัติกระดานจริง
+      if (window.aiPatternSnapshot && typeof window.aiPatternSnapshot.scoreCandidateRisk === 'function') {
+        score += window.aiPatternSnapshot.scoreCandidateRisk(cand);
+      }
       // 3) Referee AI: ตัดสินผู้ชนะ
       if (score > bestFinal) {
         bestFinal = score;
@@ -2422,7 +2425,108 @@ const riskFactor = Math.max(minRiskFloor, Math.min(0.8, baseRisk + aggroShift));
     return best;
   }
 };
+// =========================================================================
+// Pattern Snapshot AI: วิเคราะห์รูปกระดานจาก boardSnapshot เพื่อจำจุดเสี่ยงโดนแทนที่
+// =========================================================================
+window.aiPatternSnapshot = {
+  heatMap: new Map(), // key: "r,c" -> { replaceHits, dangerScore }
+  lastAnalyzedAt: 0,
+  analyzedSnapshotsCount: 0,
 
+  // วิเคราะห์ boardSnapshot ทั้งหมดจาก tactics และประวัติแมตช์
+  analyzeAllSnapshots() {
+    const map = new Map();
+    let count = 0;
+
+    const recordCell = (r, c, weight = 1) => {
+      if (Number.isNaN(r) || Number.isNaN(c) || r < 0 || r >= 9 || c < 0 || c >= 15) return;
+      const key = `${r},${c}`;
+      const cur = map.get(key) || { replaceHits: 0, dangerScore: 0 };
+      cur.replaceHits += 1;
+      cur.dangerScore += weight;
+      map.set(key, cur);
+    };
+
+    const processEntry = (entry) => {
+      const snap = entry && entry.boardSnapshot;
+      if (!snap || !Array.isArray(snap.newTiles)) return;
+      count++;
+
+      const isReplaceMove = Boolean(entry.hasReplacement) ||
+        (Array.isArray(entry.tactics) && entry.tactics.some((t) => String(t).includes('แทนที่')));
+      const weight = isReplaceMove ? 3 : 1;
+
+      // สร้าง Set ตำแหน่งคำเก่าเพื่อตรวจจับช่องที่โดนแทนที่ทับจริง ๆ
+      const oldSet = new Set();
+      if (Array.isArray(snap.oldTiles)) {
+        for (const s of snap.oldTiles) {
+          const p = String(s).split(',');
+          if (p.length >= 2) oldSet.add(`${p[0]},${p[1]}`);
+        }
+      }
+
+      for (const s of snap.newTiles) {
+        const p = String(s).split(',');
+        if (p.length < 2) continue;
+        const r = Number(p[0]);
+        const c = Number(p[1]);
+        const key = `${r},${c}`;
+        // ถ้าช่องนี้เคยเป็นเบี้ยเก่ามาก่อนหรือเป็นการแทนที่ ให้น้ำหนักความเสี่ยงสูงขึ้น
+        const hitWeight = oldSet.has(key) ? weight + 2 : weight;
+        recordCell(r, c, hitWeight);
+      }
+    };
+
+    // 1) ดึงจาก global_ai_tactics (มีแท็ก hasReplacement ชัดเจน)
+    if (Array.isArray(window.cloudAiTactics)) {
+      for (const t of window.cloudAiTactics) processEntry(t);
+    }
+
+    // 2) ดึงจากประวัติแมตช์ใน matches
+    if (typeof cloudMatchesCache !== 'undefined' && Array.isArray(cloudMatchesCache)) {
+      for (const m of cloudMatchesCache) {
+        if (Array.isArray(m.historyCompact)) {
+          for (const h of m.historyCompact) processEntry(h);
+        }
+      }
+    }
+
+    this.heatMap = map;
+    this.analyzedSnapshotsCount = count;
+    this.lastAnalyzedAt = Date.now();
+    return this.getSummary();
+  },
+
+  // คำนวณคะแนนหัก/ปรับความเสี่ยงให้กับตาเดินผู้ท้าชิง (ใช้ใน aiCouncil.decide)
+  scoreCandidateRisk(cand) {
+    // รีเฟรชแผนที่ความร้อนอัตโนมัติถ้ายังไม่ได้วิเคราะห์ หรือผ่านไปเกิน 30 วินาที
+    if (this.heatMap.size === 0 || Date.now() - this.lastAnalyzedAt > 30000) {
+      this.analyzeAllSnapshots();
+    }
+    if (!cand || !Array.isArray(cand.placements) || this.heatMap.size === 0) return 0;
+
+    let riskPenalty = 0;
+    for (const p of cand.placements) {
+      const stat = this.heatMap.get(`${p.r},${p.c}`);
+      if (!stat) continue;
+      // หักคะแนนเบา ๆ สูงสุดช่องละ 8 แต้ม เพื่อหลีกเลี่ยงจุดที่มักโดนแทนที่เบี้ยเก่าซ้ำ ๆ
+      riskPenalty += Math.min(8, Math.round(stat.dangerScore * 0.6));
+    }
+    return -Math.min(18, riskPenalty);
+  },
+
+  getSummary() {
+    const topHotSpots = Array.from(this.heatMap.entries())
+      .map(([coord, stat]) => ({ coord, ...stat }))
+      .sort((a, b) => b.dangerScore - a.dangerScore)
+      .slice(0, 8);
+    return {
+      analyzedSnapshotsCount: this.analyzedSnapshotsCount,
+      trackedCells: this.heatMap.size,
+      topHotSpots
+    };
+  }
+};
   // =========================================================================
 // Meta-AI: ผู้ตรวจสอบ สังเคราะห์ และเสนอแนะระบบ AI แบบ Dynamic (ตรวจได้ทุกตัว)
 // =========================================================================
