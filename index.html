@@ -7502,25 +7502,22 @@ function enableShakeSnowListener() {
 
 window.spawnShakeSnow = spawnShakeSnow;
 window.enableShakeSnowListener = enableShakeSnowListener;
-  /* ===== ดักการแตะหน้าจอครั้งแรกเพื่อขอสิทธิ์เขย่าอัตโนมัติ (ใช้ได้ทุกเครื่องรวม iPhone) ===== */
+/* ===== ดักการแตะหน้าจอครั้งแรกเพื่อขอสิทธิ์เขย่าอัตโนมัติ (รองรับ iOS Safari 100%) ===== */
 let _shakeAutoPromptDone = false;
 
 function tryAutoEnableShakeOnFirstTouch() {
   if (_shakeAutoPromptDone || _shakeListenerBound) return;
   if (!document.body.classList.contains('theme-christmas')) return;
-  _shakeAutoPromptDone = true;
 
-  // เรียกขอสิทธิ์ทันทีที่มีการแตะหน้าจอครั้งแรก (iOS จะยอมให้เด้งถามสิทธิ์ที่นี่)
+  // สำหรับ iOS ต้องเรียก requestPermission() ตอนยกนิ้ว (touchend / click) เท่านั้น
+  _shakeAutoPromptDone = true;
   enableShakeSnowListener();
 
-  // ถอดตัวดักออกเมื่อทำงานแล้ว จะได้ไม่เปลืองทรัพยากร
-  window.removeEventListener('pointerdown', tryAutoEnableShakeOnFirstTouch, true);
-  window.removeEventListener('touchstart', tryAutoEnableShakeOnFirstTouch, true);
+  window.removeEventListener('touchend', tryAutoEnableShakeOnFirstTouch, true);
   window.removeEventListener('click', tryAutoEnableShakeOnFirstTouch, true);
 }
 
-window.addEventListener('pointerdown', tryAutoEnableShakeOnFirstTouch, { passive: true, capture: true });
-window.addEventListener('touchstart', tryAutoEnableShakeOnFirstTouch, { passive: true, capture: true });
+window.addEventListener('touchend', tryAutoEnableShakeOnFirstTouch, { passive: true, capture: true });
 window.addEventListener('click', tryAutoEnableShakeOnFirstTouch, { passive: true, capture: true });
 function toggleHeaderCollapse(forceState) {
   const wrap = document.getElementById('topHeaderWrap');
