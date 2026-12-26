@@ -1384,6 +1384,7 @@ let cloudWordsUnsub = null;
 let cloudTacticsUnsub = null;
 let cloudCustomDictUnsub = null;
 let cloudAllWordsUnsub = null;
+let cloudFailuresUnsub = null;
 
 window.cloudAiTactics = [];
 window.cloudAddedWords = [];
@@ -1672,8 +1673,9 @@ async function recordAiFailureCase(caseType, meta = {}) {
 function subscribeGlobalAiFailures() {
   if (!cloudReady || !cloudDb || !cloudUser) return;
   try {
+    if (cloudFailuresUnsub) cloudFailuresUnsub();
     const colRef = collection(cloudDb, 'artifacts', cloudAppId, 'public', 'data', 'global_ai_failures');
-    onSnapshot(colRef, (snap) => {
+    cloudFailuresUnsub = onSnapshot(colRef, (snap) => {
       const cur = clampPenaltyWeights(window.cachedAiPenaltyWeights);
       snap.forEach((docSnap) => {
         const d = docSnap.data();
