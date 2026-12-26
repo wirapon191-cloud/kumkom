@@ -4659,7 +4659,8 @@ function confirmMove() {
       bingoBonus: evalRes.bingoBonus,
       hasReplacement: evalRes.hasReplacement,
       tactics: detectedTactics,
-      note: detectedTactics.join(', ')
+      note: detectedTactics.join(', '),
+      boardSnapshot: typeof window.captureMiniBoardSnapshot === 'function' ? window.captureMiniBoardSnapshot() : null
     });
   }
 
