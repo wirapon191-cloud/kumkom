@@ -2787,7 +2787,7 @@ window.aiMetaAdvisor = {
         <ul style="margin:0 0 8px 16px;padding:0;font-size:0.76rem;color:#e0f2fe;">
           ${report.suggestedNewAiTypes.map((x) => `<li>${x}</li>`).join('')}
         </ul>
-        <div style="font-size:0.78rem;font-weight:800;color:#86efac;margin-bottom:4px;">🧩 โมดูล AI ที่ตรวจพบทั้งหมด</div>
+        <div style="font-size:0.78rem;font-weight:800;color:#86efac;margin-bottom:4px;">🧩 โมดูล AI ที่ตรวจพบทั้งหมด (${report.discovery.activeModules}/${report.discovery.totalModulesFound} ตัว)</div>
         <div style="max-height:170px;overflow-y:auto;background:rgba(0,0,0,0.28);border-radius:8px;">
           ${moduleRowsHtml}
         </div>
