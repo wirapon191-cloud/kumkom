@@ -2419,7 +2419,7 @@ const riskFactor = Math.max(0.2, Math.min(0.8, baseRisk + aggroShift));
     return best;
   }
 };
-window.saveMoveAndTacticToCloud = async function(payload) {
+
   // =========================================================================
 // Meta-AI: ผู้ตรวจสอบ สังเคราะห์ และเสนอแนะระบบ AI แบบ Dynamic (ตรวจได้ทุกตัว)
 // =========================================================================
@@ -2690,6 +2690,7 @@ window.aiMetaAdvisor = {
     return report;
   }
 };
+  window.saveMoveAndTacticToCloud = async function(payload) {
   const connected = await ensureCloudConnected();
   if (!connected || !cloudDb || !cloudUser) return;
   try {
