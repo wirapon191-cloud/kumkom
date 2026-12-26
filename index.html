@@ -2821,12 +2821,20 @@ window.aiMetaAdvisor = {
       recommendationsToTune.push('ระบบ AI ทุกโมดูลทำงานสมดุลดี ยังไม่พบจุดผิดปกติที่ต้องรีบแก้ไข');
     }
 
-    // ข้อเสนอแนะ AI แบบใหม่ที่ควรเพิ่มในอนาคต
-    const suggestedNewAiTypes = [
-      'Pattern Snapshot AI: วิเคราะห์รูปกระดานจาก boardSnapshot เพื่อจำตำแหน่งวางที่มักโดนแทนที่เบี้ยเก่า',
-      'Tile Counting AI: คำนวณความน่าจะเป็นของเบี้ยที่เหลือในถุงจริง เพื่อตัดสินใจเปลี่ยนเบี้ยแม่นยำขึ้น',
-      'Opponent Style AI: จับสไตล์ผู้เล่นแต่ละคน (สายบิงโก / สายพาดซ้อน / สายปิดกระดาน) แล้วเลือกแผนแก้ทางอัตโนมัติ'
-    ];
+// ข้อเสนอแนะ AI แบบใหม่ (เช็กอัตโนมัติ — ถ้าติดตั้งแล้วจะเอาออกจากรายการทันที)
+const suggestedNewAiTypes = [];
+if (!window.aiPatternSnapshot) {
+  suggestedNewAiTypes.push('Pattern Snapshot AI: วิเคราะห์รูปกระดานจาก boardSnapshot เพื่อจำตำแหน่งวางที่มักโดนแทนที่เบี้ยเก่า');
+}
+if (!window.aiTileCounter) {
+  suggestedNewAiTypes.push('Tile Counting AI: คำนวณความน่าจะเป็นของเบี้ยที่เหลือในถุงจริง เพื่อตัดสินใจเปลี่ยนเบี้ยแม่นยำขึ้น');
+}
+if (!window.aiOpponentStyle) {
+  suggestedNewAiTypes.push('Opponent Style AI: จับสไตล์ผู้เล่นแต่ละคน (สายบิงโก / สายพาดซ้อน / สายปิดกระดาน) แล้วเลือกแผนแก้ทางอัตโนมัติ');
+}
+if (suggestedNewAiTypes.length === 0) {
+  suggestedNewAiTypes.push('✅ คุณติดตั้ง AI ครบทุกตัวที่แนะนำแล้ว! (ไม่มีรายการค้างติดตั้ง)');
+}
 
     const report = {
       timestamp: new Date().toLocaleString('th-TH'),
