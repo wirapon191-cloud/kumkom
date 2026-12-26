@@ -1815,6 +1815,9 @@ async function recordAiFailureCase(caseType, meta = {}) {
   else if (caseType === 'exposed_4x') cur.exposed4x += 2;
   else if (caseType === 'bad_replace') cur.badReplace += 2;
   else if (caseType === 'low_score_blank') cur.lowScoreBlank += 3;
+    else if (caseType === 'pass_deadlock') {
+  cur.passDeadlock = Math.min(30, (Number(cur.passDeadlock) || 0) + 3);
+}
   else return;
 
   cur.gamesSinceDecay += 1;
@@ -2296,7 +2299,24 @@ window.aiStrategyHub = {
       const threat = Number(cand._threat) || 0;
       if (threat > 0) {
         // ถ้ากำลังตามหลัง ยอมเสี่ยงได้มากขึ้นเล็กน้อย; ถ้านำอยู่ เล่นรัดกุมขึ้น
-        const riskFactor = scoreDiff > 20 ? 0.65 : scoreDiff < -20 ? 0.35 : 0.5;
+        // คำนวณอัตราการแพ้จากประวัติออนไลน์ (matches) เพื่อปรับความกล้าได้กล้าเสียอัตโนมัติ
+let aggroShift = 0;
+try {
+  const recentMatches = (typeof cloudMatchesCache !== 'undefined' && Array.isArray(cloudMatchesCache))
+    ? cloudMatchesCache.slice(0, 10)
+    : [];
+  if (recentMatches.length >= 3) {
+    const aiLosses = recentMatches.filter((m) => (Number(m.aiScore) || 0) < (Number(m.humanScore) || 0)).length;
+    const lossRate = aiLosses / recentMatches.length;
+    // ถ้าแพ้เกิน 55% ให้ลดความกลัว (กล้าบุกมากขึ้น) สูงสุด -0.15
+    if (lossRate > 0.55) aggroShift = -0.15;
+    // ถ้าชนะเกิน 65% ให้เล่นรัดกุมขึ้น +0.10
+    else if (lossRate < 0.35) aggroShift = 0.10;
+  }
+} catch (e) {}
+
+const baseRisk = scoreDiff > 20 ? 0.65 : scoreDiff < -20 ? 0.35 : 0.5;
+const riskFactor = Math.max(0.2, Math.min(0.8, baseRisk + aggroShift));
         score -= Math.round(threat * riskFactor);
       }
 
@@ -2343,7 +2363,9 @@ window.saveMoveAndTacticToCloud = async function(payload) {
     for (const wObj of wordsArr) {
       const w = wObj && wObj.word ? String(wObj.word).trim() : '';
       const pts = Math.max(Number(wObj && wObj.score) || 0, totalScore >= 30 ? totalScore : 0);
-      if (w.length >= 2 && pts >= 18 && /^[ก-๛]+$/.test(w)) {
+      // เก็บคำทำแต้มสูง (>=18) หรือคำพาดซ้อนตัวเชื่อม (2 คำขึ้นไป แม้แต้ม 12–17)
+const isBridgeWord = wordsArr.length >= 2 && pts >= 12;
+if (w.length >= 2 && (pts >= 18 || isBridgeWord) && /^[ก-๛]+$/.test(w)) {
         topUpdates[w] = pts; if (window.aiCurator && typeof window.aiCurator.queueTopWord === 'function') {
   window.aiCurator.queueTopWord(w, pts);
 }
@@ -6692,6 +6714,10 @@ async function executeAiTurn() {
     }
 
     if (moves.length === 0) {
+      if (state.bag.length <= 12 && typeof recordAiFailureCase === 'function') {
+      const stuckTiles = state.aiRack.filter(Boolean).map((t) => t.glyph).join(',');
+      recordAiFailureCase('pass_deadlock', { words: stuckTiles });
+    }
       state.aiPasses += 1;
       state.consecutiveZeroTurns += 1;
       state.history.unshift({
