@@ -1097,6 +1097,21 @@ body.theme-christmas .tile-piece small {
   color: #111827 !important;
   font-weight: 800;
 }
+  /* เฉพาะเบี้ยที่วางบนกระดาน: ดันตัวอักษรขึ้นนิดนึง โดยเลขคะแนนอยู่ที่เดิม */
+.board-stage .tile-piece,
+#board .tile-piece {
+  padding-bottom: 5px; /* ปรับเพิ่ม-ลดตรงนี้ได้ เช่น 3px, 5px, 7px */
+}
+
+/* ล็อกเลขคะแนนมุมขวาล่างให้อยู่ที่เดิมเป๊ะ */
+.board-stage .tile-piece .tile-score,
+.board-stage .tile-piece small,
+#board .tile-piece .tile-score,
+#board .tile-piece small {
+  position: absolute;
+  right: 3px;
+  bottom: 1px;
+}
 
 body.theme-christmas .tile-piece.locked-tile {
   background: linear-gradient(180deg, #fef9c3 0%, #fde047 100%);
