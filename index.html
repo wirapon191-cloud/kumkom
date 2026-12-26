@@ -2388,6 +2388,89 @@ window.openCloudTacticDetail = function(idx) {
   `;
   modal.classList.add('open');
 };
+  window.openCloudMatchFullHistory = function(idx) {
+  const list = Array.isArray(window._lastCloudMatchesView) ? window._lastCloudMatchesView : [];
+  const m = list[idx];
+  if (!m) return;
+
+  const modal = document.getElementById('allHistoryModal');
+  const titleEl = document.getElementById('allHistoryTitleText') || document.getElementById('allHistoryTitle');
+  const bodyEl = document.getElementById('allHistoryBody');
+  if (!modal || !titleEl || !bodyEl) return;
+
+  modal.style.zIndex = '270';
+
+  const rawHistory = Array.isArray(m.historyCompact) ? [...m.historyCompact] : [];
+  // เรียงจากตาที่ 1 ไปจนถึงตาสุดท้าย
+  rawHistory.sort((a, b) => (Number(a.turn) || 0) - (Number(b.turn) || 0));
+
+  const p1Short = m.mode === 'mp' ? 'ผู้เล่น 1' : 'ผู้เล่น';
+  const p2Short = m.mode === 'mp' ? 'ผู้เล่น 2' : 'AI';
+  titleEl.textContent = `📜 ประวัติออนไลน์ (${rawHistory.length} ตา) • ${p1Short} ${m.humanScore || 0} : ${m.aiScore || 0} ${p2Short}`;
+
+  if (rawHistory.length === 0) {
+    bodyEl.innerHTML = `<div style="color:#a6c4b6;text-align:center;padding:18px 8px;">แมตช์นี้ไม่มีรายละเอียดรายตาที่บันทึกไว้</div>`;
+    modal.classList.add('open');
+    return;
+  }
+
+  const isCompactMany = rawHistory.length > 6;
+  const useFourCols = rawHistory.length > 36;
+
+  bodyEl.innerHTML = `
+    <div class="all-history-grid ${useFourCols ? 'cols-4' : ''}" id="allHistoryGrid">
+      ${rawHistory.map((item) => {
+        const isHuman = item.player === 'ผู้เข้าแข่งขัน' || item.player === 'ผู้เล่น 1';
+        const isAi = item.player === 'AI' || item.player === 'ผู้เล่น 2';
+        const shortPlayer = item.player === 'ผู้เข้าแข่งขัน' ? 'ผู้เล่น' : (item.player || '-');
+        const badgeColor = isHuman ? '#86efac' : isAi ? '#7dd3fc' : '#fde047';
+        const ptsNum = Number(item.pts) || 0;
+        const ptsText = ptsNum >= 0 ? `+${ptsNum}` : `${ptsNum}`;
+        const cleanWords = String(item.words || '').replace(/\s*\[[^\]]*\]/g, '').trim();
+        return `
+          <div class="all-history-item ${isCompactMany ? 'compact-many' : ''}">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:3px;margin-bottom:1px;padding-bottom:1px;border-bottom:1px dashed rgba(255,255,255,0.14);">
+              <div style="font-weight:800;color:${badgeColor};">${item.turn}. ${shortPlayer}</div>
+              <div style="font-weight:800;color:${ptsNum < 0 ? '#fca5a5' : '#fde047'};">${ptsText} (${item.total || 0})</div>
+            </div>
+            <div style="color:#f1f5f9;">${cleanWords || '-'}</div>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  `;
+  modal.classList.add('open');
+
+  requestAnimationFrame(() => {
+    const card = modal.querySelector('.modal-card');
+    const grid = document.getElementById('allHistoryGrid');
+    if (!card || !grid) return;
+    const items = grid.querySelectorAll('.all-history-item');
+    if (items.length === 0) return;
+
+    const maxFontPx = rawHistory.length <= 6 ? 15.5 : rawHistory.length <= 18 ? 13.5 : rawHistory.length <= 36 ? 11.2 : 9.6;
+    const minFontPx = 4.2;
+    let currentSize = maxFontPx;
+
+    const applySize = (px) => {
+      const lh = px >= 11 ? 1.22 : px >= 8.5 ? 1.12 : px >= 6.5 ? 1.03 : 0.98;
+      const padV = px >= 11 ? 4 : px >= 8 ? 2 : 1;
+      const padH = px >= 11 ? 6 : px >= 8 ? 3.5 : 2;
+      items.forEach((el) => {
+        el.style.fontSize = `${px.toFixed(2)}px`;
+        el.style.lineHeight = String(lh);
+        el.style.padding = `${padV}px ${padH}px`;
+      });
+    };
+
+    applySize(currentSize);
+    while (currentSize > minFontPx && (bodyEl.scrollHeight > bodyEl.clientHeight || grid.scrollHeight > bodyEl.clientHeight || card.scrollHeight > card.clientHeight)) {
+      currentSize = Math.max(minFontPx, currentSize - 0.2);
+      applySize(currentSize);
+    }
+  });
+};
+
 window.closeCloudHistoryModal = function() {
   const modal = document.getElementById('cloudHistoryModal');
   if (modal) modal.classList.remove('open');
@@ -2482,6 +2565,7 @@ window.openCloudHistoryModal = async function() {
     allWordsList.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
     tacticsList.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
     matches.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+   window._lastCloudMatchesView = matches;
 
   const dictManageHtml = `
     <div style="background:rgba(15,45,34,0.85);border:1px solid rgba(244,178,67,0.45);border-radius:10px;padding:9px 10px;margin-bottom:10px;">
@@ -2558,7 +2642,7 @@ window.openCloudHistoryModal = async function() {
           .map((h) => `${h.player}: ${h.words} (+${h.pts})`)
           .join(' • ');
         return `
-          <div style="background:rgba(0,0,0,0.34);border:1px solid rgba(56,189,248,0.35);border-radius:9px;padding:7px 9px;">
+          <div onclick="window.openCloudMatchFullHistory(${idx})" style="background:rgba(0,0,0,0.34);border:1px solid rgba(56,189,248,0.35);border-radius:9px;padding:7px 9px;cursor:pointer;" title="กดเพื่อดูประวัติตั้งแต่ตาแรกจนจบเกม">
             <div style="display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:0.82rem;color:#fde68a;">
               <span>#${idx + 1} • ${m.humanScore} : ${m.aiScore} (${m.mode === 'mp' ? '2 คน' : 'แข่ง AI'})</span>
               <span style="font-size:0.68rem;color:#a6c4b6;">${m.dateStr || ''}</span>
