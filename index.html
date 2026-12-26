@@ -2389,15 +2389,17 @@ try {
   if (recentMatches.length >= 3) {
     const aiLosses = recentMatches.filter((m) => (Number(m.aiScore) || 0) < (Number(m.humanScore) || 0)).length;
     const lossRate = aiLosses / recentMatches.length;
-    // ถ้าแพ้เกิน 55% ให้ลดความกลัว (กล้าบุกมากขึ้น) สูงสุด -0.15
-    if (lossRate > 0.55) aggroShift = -0.15;
+    // ถ้าแพ้เกิน 55% ให้ลดความกลัว (กล้าบุกมากขึ้น) สูงสุด -0.22
+    if (lossRate > 0.55) aggroShift = -0.22;
     // ถ้าชนะเกิน 65% ให้เล่นรัดกุมขึ้น +0.10
     else if (lossRate < 0.35) aggroShift = 0.10;
   }
 } catch (e) {}
 
-const baseRisk = scoreDiff > 20 ? 0.65 : scoreDiff < -20 ? 0.35 : 0.5;
-const riskFactor = Math.max(0.2, Math.min(0.8, baseRisk + aggroShift));
+const baseRisk = scoreDiff > 20 ? 0.65 : scoreDiff < -20 ? 0.35 : 0.45;
+// คงน้ำหนักป้องกันช่องอันตรายสูงสุด (threat >= 45 หรือเปิด 5x) อย่างน้อย 0.45 เพื่อไม่ให้โดนสวนกลับหนัก
+const minRiskFloor = threat >= 45 ? 0.45 : 0.2;
+const riskFactor = Math.max(minRiskFloor, Math.min(0.8, baseRisk + aggroShift));
         score -= Math.round(threat * riskFactor);
       }
 // 2.5) AI 3 บทบาทเสริม: Rack Leave + Opening/Tempo + Endgame Exact
@@ -5894,12 +5896,12 @@ function evaluateAntiBingoTactics(evalRes, placements) {
     }
   }
 
-  // 6. โบนัสพาดซ้อนหลายคำ (Parallel / Multi-word Cross): หัวใจของการทำแต้ม 50-81 แต้มต่อตา
+  // 6. โบนัสพาดซ้อนหลายคำ (Parallel / Multi-word Cross): ปรับจูนเพิ่มความดุดันตามคำแนะนำ AI Advisor
   if (evalRes.words.length >= 3) {
-    tacticalBonus += evalRes.words.length * 36 + dynBonus.parallel;
+    tacticalBonus += evalRes.words.length * 44 + dynBonus.parallel;
     tags.push(`พาด ${evalRes.words.length} คำซ้อน`);
   } else if (evalRes.words.length === 2) {
-    tacticalBonus += (evalRes.totalScore >= 50 ? 68 : evalRes.totalScore >= 36 ? 52 : 35) + dynBonus.parallel;
+    tacticalBonus += (evalRes.totalScore >= 50 ? 82 : evalRes.totalScore >= 36 ? 64 : 44) + dynBonus.parallel;
     tags.push('พาด 2 คำ');
   }
 
