@@ -1081,19 +1081,21 @@ body.theme-christmas .side-panel {
     border-color: rgba(252, 211, 77, 0.55);
   }
 
-/* เบี้ยคริสต์มาส: ขอบบางสีขาวตัดสีแดง + พื้นหลังสว่าง (ไม่ดำบน iPhone 100%) */
+/* เบี้ยคริสต์มาส: พื้นหลังเดิม + ระยะขอบเดิม + กรอบแดงเส้นประขาวพร้อมเส้นทองด้านในตรงตามรูป */
   body.theme-christmas .tile-piece,
   body.theme-christmas .tile-piece.locked-tile {
     position: relative;
-    background: #ffe4e6 !important; /* สีชมพูอ่อนสว่าง (กันพื้นหลังดำบน iPhone) */
-    border: 2px solid #dc2626 !important; /* ขอบแดงบางกำลังดี */
-    border-radius: 6px;
+    background: #ffe4e6 !important; /* สีพื้นหลังเดิม (Solid Color ไม่มีวันดำบน iPhone) */
+    border: 3px solid #dc2626 !important;
+    border-radius: 8px;
     color: #000000 !important;
     font-size: 1.45rem;
     font-weight: 800;
-    /* ขอบขาวตัดขอบแดงบาง ๆ รอบนอก */
-    box-shadow: 0 0 0 1.5px #ffffff, 0 2px 4px rgba(0, 0, 0, 0.3) !important;
+    box-shadow: inset 0 0 0 1px #fde047, 0 2px 4px rgba(0, 0, 0, 0.35) !important;
+    outline: 2px dashed #ffffff;
+    outline-offset: -3px;
   }
+
     /* ระบบลากเบี้ยแบบอิสระ (รองรับทั้งเมาส์และมือถือ) */
   .tile-piece {
     touch-action: none; /* ป้องกันหน้าจอเลื่อนตามนิ้วเวลาลากเบี้ยบนมือถือ */
