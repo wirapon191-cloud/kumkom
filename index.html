@@ -2256,7 +2256,39 @@ window.saveCompletedMatchToCloud = async function() {
     });
   } catch (e) {}
 };
+window.openCloudTacticDetail = function(idx) {
+  const list = Array.isArray(window.cloudAiTactics) ? window.cloudAiTactics : [];
+  const t = list[idx];
+  if (!t) return;
 
+  const modal = document.getElementById('historyDetailModal');
+  const titleEl = document.getElementById('historyDetailTitle');
+  const bodyEl = document.getElementById('historyDetailBody');
+  if (!modal || !titleEl || !bodyEl) return;
+
+  const tacticsTags = Array.isArray(t.tactics) && t.tactics.length > 0
+    ? t.tactics.map((tg) => `<span style="display:inline-block;background:rgba(56,189,248,0.18);border:1px solid rgba(125,211,252,0.5);color:#7dd3fc;border-radius:999px;padding:2px 8px;font-size:0.74rem;font-weight:700;margin:2px 3px 2px 0;">${tg}</span>`).join('')
+    : '<span style="color:#a6c4b6;">ลงคำปกติ</span>';
+
+  titleEl.textContent = `🧠 รายละเอียดเทคนิคการลง (${t.player || 'ผู้เล่น'})`;
+  bodyEl.innerHTML = `
+    <div style="background:rgba(0,0,0,0.34);border:1px solid rgba(250,204,21,0.35);border-radius:10px;padding:10px;line-height:1.7;">
+      <div><b>👤 ผู้เล่น:</b> <span style="color:#fde68a;">${t.player || '-'}</span></div>
+      <div><b>📝 คำศัพท์ที่เกิด:</b> <span style="color:#86efac;font-weight:800;">${t.words || '-'}</span></div>
+      <div><b>🏆 คะแนนที่ได้:</b> <span style="color:#fde047;font-weight:900;">+${t.score || 0} แต้ม</span></div>
+      <div><b>🔢 จำนวนเบี้ยที่ลง:</b> ${t.placedCount || 0} ตัว</div>
+      <div><b>🔗 จำนวนคำที่เกิดพร้อมกัน:</b> ${t.wordCountFormed || 1} คำ</div>
+      <div><b>🎉 โบนัส BINGO:</b> ${t.bingoBonus ? `+${t.bingoBonus} แต้ม` : 'ไม่มี'}</div>
+      <div><b>♻️ แทนที่เบี้ยเก่า:</b> ${t.hasReplacement ? '✅ มีการแทนที่' : '❌ ไม่มีการแทนที่'}</div>
+      <div style="margin-top:6px;"><b>🏷️ เทคนิคที่ใช้:</b><div style="margin-top:4px;">${tacticsTags}</div></div>
+      ${t.note ? `<div style="margin-top:6px;"><b>📌 หมายเหตุ:</b> <span style="color:#cbd5e1;">${t.note}</span></div>` : ''}
+      <div style="margin-top:8px;padding-top:6px;border-top:1px dashed rgba(255,255,255,0.15);font-size:0.74rem;color:#a6c4b6;">
+        🕒 บันทึกเมื่อ: ${t.dateStr || '-'} ${t.id ? `• ID: <code>${t.id}</code>` : ''}
+      </div>
+    </div>
+  `;
+  modal.classList.add('open');
+};
 window.closeCloudHistoryModal = function() {
   const modal = document.getElementById('cloudHistoryModal');
   if (modal) modal.classList.remove('open');
@@ -2394,10 +2426,10 @@ window.openCloudHistoryModal = async function() {
       <div style="margin-top:10px;padding-top:8px;border-top:1px dashed rgba(255,255,255,0.2);">
         <div style="font-size:0.8rem;font-weight:800;color:#fde047;margin-bottom:6px;">🧠 บันทึกเทคนิคการลงล่าสุด (Real-Time) — ${tacticsList.length} รายการ</div>
         <div style="display:flex;flex-direction:column;gap:5px;max-height:180px;overflow-y:auto;">
-          ${tacticsList.slice(0, 20).map((t) => `
-            <div style="background:rgba(245,158,11,0.08);border:1px solid rgba(250,204,21,0.3);border-radius:8px;padding:6px 8px;font-size:0.74rem;">
+          ${tacticsList.slice(0, 20).map((t, idx) => `
+            <div onclick="window.openCloudTacticDetail(${idx})" style="background:rgba(245,158,11,0.08);border:1px solid rgba(250,204,21,0.3);border-radius:8px;padding:6px 8px;font-size:0.74rem;cursor:pointer;" title="กดเพื่อดูรายละเอียดทั้งหมด">
               <div style="display:flex;justify-content:space-between;color:#fde68a;font-weight:800;">
-                <span>${t.player}: ${t.words} (+${t.score})</span>
+                <span>${t.player}: ${t.words} (+${t.score}) <span style="font-size:0.66rem;color:#7dd3fc;">🔍</span></span>
                 <span style="font-size:0.66rem;color:#a6c4b6;">${t.dateStr || ''}</span>
               </div>
               <div style="color:#7dd3fc;margin-top:2px;">เทคนิค: ${(t.tactics || []).join(' • ') || 'ลงคำปกติ'}</div>
