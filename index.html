@@ -2528,6 +2528,84 @@ window.aiPatternSnapshot = {
   }
 };
   // =========================================================================
+// Tile Counting AI: คำนวณความน่าจะเป็นของเบี้ยที่เหลือในถุงจริง
+// =========================================================================
+window.aiTileCounter = {
+  // สรุปสัดส่วนเบี้ยที่ AI ยังไม่เห็น (เบี้ยในถุง + มือคู่แข่ง)
+  getUnseenPoolStats(stateRef = state) {
+    const bag = Array.isArray(stateRef.bag) ? stateRef.bag : [];
+    const oppRack = (Array.isArray(stateRef.rack) ? stateRef.rack : []).filter(Boolean);
+    const unseen = [...bag, ...oppRack];
+    const total = unseen.length;
+
+    let vowels = 0;
+    let consonants = 0;
+    let blanks = 0;
+    let heavy = 0;      // เบี้ยแต้มสูง 6-8 แต้ม
+    let connectors = 0; // ตัวเชื่อมเก่ง (า, ก, น, ร, ม, เ)
+
+    const connectorSet = new Set(['า', 'ก', 'น', 'ร', 'ม', 'เ']);
+    for (const t of unseen) {
+      if (!t) continue;
+      if (t.blank) {
+        blanks++;
+        continue;
+      }
+      const g = String(t.glyph || '');
+      if (typeof VOWEL_TILE_CHARS !== 'undefined' && VOWEL_TILE_CHARS.has(g)) vowels++;
+      else consonants++;
+      if ((Number(t.pts) || 0) >= 6) heavy++;
+      if (connectorSet.has(g)) connectors++;
+    }
+
+    const pct = (n) => (total > 0 ? Math.round((n / total) * 100) : 0);
+    return {
+      bagCount: bag.length,
+      unseenTotal: total,
+      vowels,
+      consonants,
+      blanks,
+      heavy,
+      connectors,
+      probVowel: total > 0 ? vowels / total : 0,
+      probBlank: total > 0 ? blanks / total : 0,
+      probHeavy: total > 0 ? heavy / total : 0,
+      probConnector: total > 0 ? connectors / total : 0,
+      summaryText: `สระ ${pct(vowels)}% | พยัญชนะ ${pct(consonants)}% | ตัวเชื่อม ${pct(connectors)}% | ? ${pct(blanks)}% | เบี้ยหนัก ${pct(heavy)}%`
+    };
+  },
+
+  // ตัดสินใจว่าควร "เปลี่ยนเบี้ย" ในตานี้หรือไม่ โดยอิงความน่าจะเป็นในถุงจริง
+  shouldExchangeNow(bestScore, badRackIndices, stateRef = state) {
+    const stats = this.getUnseenPoolStats(stateRef);
+    // กติกาคำคม: เปลี่ยนเบี้ยได้ต่อเมื่อในถุงเหลืออย่างน้อย 9 ตัว
+    if (stats.bagCount < 9) return { should: false, reason: 'เบี้ยในถุงเหลือไม่ถึง 9 ตัว' };
+    if (!Array.isArray(badRackIndices) || badRackIndices.length === 0) {
+      return { should: false, reason: 'รางปัจจุบันสมดุลดีอยู่แล้ว' };
+    }
+
+    const aiRack = Array.isArray(stateRef.aiRack) ? stateRef.aiRack : [];
+    const hasNoVowelOnRack = !aiRack.some((t) => t && !t.blank && typeof VOWEL_TILE_CHARS !== 'undefined' && VOWEL_TILE_CHARS.has(t.glyph));
+
+    // 1) ถ้ารางไม่มีสระเลย และในถุงมีโอกาสจั่วสระ >= 22% และแต้มดีที่สุดยังไม่ถึง 16 → คุ้มที่จะเปลี่ยน
+    if (hasNoVowelOnRack && stats.probVowel >= 0.22 && bestScore < 16) {
+      return { should: true, reason: `รางขาดสระ แต่ในถุงมีโอกาสจั่วสระ ${Math.round(stats.probVowel * 100)}%` };
+    }
+
+    // 2) ถ้าแต้มต่ำมาก (<= 8) และในถุงมีตัวเชื่อมเก่งหรือสระเหลือเยอะ (>= 35%) → คุ้มที่จะเปลี่ยนหาบิงโก/พาดซ้อน
+    if (bestScore <= 8 && (stats.probConnector + stats.probVowel) >= 0.35) {
+      return { should: true, reason: `แต้มต่ำ (${bestScore}) และในถุงมีตัวเชื่อม+สระสูง` };
+    }
+
+    // 3) ถ้าในถุงเต็มไปด้วยเบี้ยหนัก (โอกาส >= 25%) และไม่มีสระ → ไม่ควรเสี่ยงเปลี่ยน
+    if (stats.probHeavy >= 0.25 && stats.probVowel < 0.15) {
+      return { should: false, reason: 'ในถุงเหลือเบี้ยหนักเยอะ ไม่คุ้มที่จะเสี่ยงเปลี่ยน' };
+    }
+
+    return { should: false, reason: 'โอกาสจั่วเบี้ยดีขึ้นยังไม่คุ้มเสีย 1 ตา' };
+  }
+};
+  // =========================================================================
 // Meta-AI: ผู้ตรวจสอบ สังเคราะห์ และเสนอแนะระบบ AI แบบ Dynamic (ตรวจได้ทุกตัว)
 // =========================================================================
 window.aiMetaAdvisor = {
@@ -7135,13 +7213,18 @@ async function executeAiTurn() {
     const badRackIndices = getAiExchangeIndicesForBingoBalance();
     const hasHeavyTilesInRack = state.aiRack.some((t) => t && !t.blank && t.pts >= 6);
 
-    // เปลี่ยนเบี้ยเมื่อแต้มต่ำมากหรือถือเบี้ยคู่ 6-8 แต้มค้างรางขณะที่ถุงยังเหลือ >= 9 ตัว
+    const bestMoveScore = moves.length > 0 ? (Number(moves[0].score) || 0) : 0;
+    const tileCountDecision = (window.aiTileCounter && typeof window.aiTileCounter.shouldExchangeNow === 'function')
+      ? window.aiTileCounter.shouldExchangeNow(bestMoveScore, badRackIndices, state)
+      : { should: false };
+
+    // เปลี่ยนเบี้ยเมื่อ Tile Counting AI ประเมินว่าคุ้มค่า หรือไม่มีคำลงได้เลยขณะถุงยังเหลือ >= 9 ตัว
     if (
       state.bag.length >= 9 &&
       badRackIndices.length > 0 &&
       (moves.length === 0 ||
-        (moves[0].score <= 8 && badRackIndices.length >= 2) ||
-        (hasHeavyTilesInRack && moves[0].score < 18 && state.bag.length <= 28))
+        tileCountDecision.should ||
+        (hasHeavyTilesInRack && bestMoveScore < 15 && state.bag.length <= 28))
     ) {
       const returnPool = [];
       for (const idx of badRackIndices) {
