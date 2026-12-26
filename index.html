@@ -8172,7 +8172,7 @@ window.addEventListener('DOMContentLoaded', () => {
       startGameClock();
     }
   } catch (e) { initGameState(); }
-  try { applyChristmasTheme(localStorage.getItem(CHRISTMAS_THEME_KEY) === '1', false); } catch (e) {}
+  try { applyChristmasTheme(localStorage.getItem(CHRISTMAS_THEME_KEY) !== '0', false); } catch (e) {}
   try { renderAll(); } catch (e) {}setTimeout(() => { try { renderRack(); } catch (e) {} }, 250);
   setTimeout(() => {
     try { loadDictionaryFromClientDevice(); } catch (e) {}
