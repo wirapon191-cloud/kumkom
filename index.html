@@ -4901,10 +4901,12 @@ function evaluateAntiBingoTactics(evalRes, placements) {
       tacticalBonus += 24;
       tags.push('ใช้ ? คุ้มค่า');
     } else if (placements.length <= 4 && evalRes.totalScore < 30) {
-      tacticalBonus -= blankTilesUsed * 48;
-    } else if (evalRes.totalScore < 30) {
-      tacticalBonus -= blankTilesUsed * 36;
-    }
+  const blankPen = Number(window.cachedAiPenaltyWeights?.lowScoreBlank) || 0;
+  tacticalBonus -= blankTilesUsed * (48 + blankPen);
+} else if (evalRes.totalScore < 30) {
+  const blankPen = Number(window.cachedAiPenaltyWeights?.lowScoreBlank) || 0;
+  tacticalBonus -= blankTilesUsed * (36 + blankPen);
+}
   }
   if (frontVowelsUsed > 0 && evalRes.totalScore < 22 && bagLeft > 14) {
     tacticalBonus -= frontVowelsUsed * 14;
@@ -5001,7 +5003,10 @@ function evaluateAntiBingoTactics(evalRes, placements) {
         const dangerScale = adjacentLockedNearMult ? 1.35 : 0.9;
         if (mult === 'PL') { exposedMultPenalty += Math.round(54 * dangerScale); exposedMultPenalty += Number(window.cachedAiPenaltyWeights?.exposed5x) || 0; }
         else if (mult === 'TW') exposedMultPenalty += Math.round(38 * dangerScale);
-        else if (mult === 'QL') exposedMultPenalty += Math.round(30 * dangerScale);
+       else if (mult === 'QL') {
+  exposedMultPenalty += Math.round(30 * dangerScale);
+  exposedMultPenalty += Number(window.cachedAiPenaltyWeights?.exposed4x) || 0;
+}
         else if (mult === 'DW') exposedMultPenalty += Math.round(16 * dangerScale);
         else if (mult === 'TL' || mult === 'DL') exposedMultPenalty += 4;
       }
