@@ -1102,11 +1102,13 @@ body.theme-christmas .side-panel {
     outline: 0.5px dashed #ffffff;
     outline-offset: 0px;
   }
-/* ขยับตัวหนังสือขึ้น-ลง เฉพาะเบี้ยที่วางบนกระดาน */
+/* ขยับตัวหนังสือ ขึ้น-ลง-ซ้าย-ขวา เฉพาะเบี้ยที่วางบนกระดาน */
   .board-stage .tile-piece,
   #board .tile-piece {
-    padding-top: 6px !important; /* อยากลงอีก เพิ่มเป็น 8px, 10px */
-    padding-bottom: 0 !important;
+    padding-top: 2px !important;    /* เลขมาก = ขยับลง */
+    padding-bottom: 0 !important;    /* เลขมาก = ขยับขึ้น */
+    padding-left: 0 !important;      /* เลขมาก = ขยับไปทางขวา */
+    padding-right: 2 !important;     /* เลขมาก = ขยับไปทางซ้าย */
   }
     /* ระบบลากเบี้ยแบบอิสระ (รองรับทั้งเมาส์และมือถือ) */
   .tile-piece {
