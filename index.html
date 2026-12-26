@@ -4441,7 +4441,47 @@ function confirmMove() {
   if (state.bag.length === 0 && getActiveLocalRack().filter(Boolean).length === 0) {
     detectedTactics.push('ปิดเกมหมดแป้น');
   }
+  // กลยุทธ์อัตโนมัติเพิ่มเติม (aiStrategyHub จะแปลงเป็นคีย์ custom:... ให้เอง)
+  if (evalRes.totalScore >= 30 && evalRes.placedCount >= 2) {
+    const usedBlank = (() => {
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const bt = state.board[r][c];
+          if (bt && !bt.locked && bt.blank) return true;
+        }
+      }
+      return false;
+    })();
+    if (!usedBlank) {
+      detectedTactics.push('ทำแต้ม30+ไม่ใช้ตัวว่าง');
+    }
+  }
 
+  if (evalRes.words.length >= 2 && evalRes.totalScore >= 40) {
+    detectedTactics.push('พาดซ้อนแต้มใหญ่40+');
+  }
+
+  if (evalRes.placedCount >= 5 && evalRes.bingoBonus === 0) {
+    detectedTactics.push('คำยาว5ตัวขึ้นไป');
+  }
+
+  // ตรวจว่าลงติด/ใกล้ช่อง 5x (PL) เพื่อแย่งหรือปิดทางคู่แข่ง
+  let near5x = false;
+  for (let r = 0; r < ROWS && !near5x; r++) {
+    for (let c = 0; c < COLS && !near5x; c++) {
+      const bt = state.board[r][c];
+      if (!bt || bt.locked) continue;
+      for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+        if (getMultiplierCode(r + dr, c + dc) === 'PL') {
+          near5x = true;
+          break;
+        }
+      }
+    }
+  }
+  if (near5x) {
+    detectedTactics.push('คุมพื้นที่5x');
+  }
   if (!state.mp.active) {
     recordMoveIntoAiLearning('ผู้เข้าแข่งขัน', evalRes.words, evalRes.totalScore);
   }
