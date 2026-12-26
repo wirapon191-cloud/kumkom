@@ -2397,6 +2397,7 @@ try {
 } catch (e) {}
 
 const baseRisk = scoreDiff > 20 ? 0.65 : scoreDiff < -20 ? 0.35 : 0.45;
+        window._critic5xFloorEnabled = true;
 // คงน้ำหนักป้องกันช่องอันตรายสูงสุด (threat >= 45 หรือเปิด 5x) อย่างน้อย 0.45 เพื่อไม่ให้โดนสวนกลับหนัก
 const minRiskFloor = threat >= 45 ? 0.45 : 0.2;
 const riskFactor = Math.max(minRiskFloor, Math.min(0.8, baseRisk + aggroShift));
@@ -2814,7 +2815,7 @@ window.aiMetaAdvisor = {
     if ((Number(pen.passDeadlock) || 0) >= 6) {
       recommendationsToTune.push(`พบเคสผ่านตาช่วงท้ายเกมบ่อย (passDeadlock=${pen.passDeadlock}) — ควรเร่งระบายเบี้ยหนัก 6-8 แต้มให้เร็วขึ้นช่วงกลางเกม`);
     }
-    if ((Number(pen.exposed5x) || 0) >= 15) {
+   if ((Number(pen.exposed5x) || 0) >= 15 && !window._critic5xFloorEnabled) {
       recommendationsToTune.push(`พบการเปิดช่อง 5x ให้คู่แข่งสวนกลับบ่อย (exposed5x=${pen.exposed5x}) — ควรคงน้ำหนักป้องกันใน Critic AI`);
     }
     if (recommendationsToTune.length === 0) {
