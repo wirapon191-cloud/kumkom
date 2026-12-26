@@ -1143,6 +1143,21 @@ body.theme-christmas .snow-layer {
   0% { transform: translateY(-12px) translateX(0); }
   100% { transform: translateY(105dvh) translateX(18px); }
 }
+  /* เกล็ดหิมะพิเศษตอนเขย่าโทรศัพท์ (ร่วงครั้งเดียวแล้วลบตัวเอง) */
+.snowflake.burst {
+  color: rgba(255, 255, 255, 0.85);
+  text-shadow: 0 0 4px rgba(255, 255, 255, 0.7);
+  animation-name: snowBurstFall;
+  animation-iteration-count: 1;
+  animation-fill-mode: forwards;
+}
+
+@keyframes snowBurstFall {
+  0% { transform: translateY(-16px) translateX(0) rotate(0deg); opacity: 0.95; }
+  85% { opacity: 0.85; }
+  100% { transform: translateY(108dvh) translateX(var(--drift, 24px)) rotate(180deg); opacity: 0; }
+}
+
   /* ปุ่มลอยขนาดเล็กด้านซ้ายกลาง สำหรับเลื่อนกลับขึ้นบนสุด */
   .scroll-top-fab {
     position: fixed;
@@ -7401,10 +7416,93 @@ function applyChristmasTheme(enabled, save = true) {
 function toggleChristmasTheme() {
   const next = !document.body.classList.contains('theme-christmas');
   applyChristmasTheme(next, true);
+  if (next) enableShakeSnowListener();
 }
 window.applyChristmasTheme = applyChristmasTheme;
 window.toggleChristmasTheme = toggleChristmasTheme;
+/* ===== เขย่าโทรศัพท์เพื่อเพิ่มหิมะตามความแรง ===== */
+let _lastShakeSpawnAt = 0;
+let _shakeListenerBound = false;
 
+function spawnShakeSnow(intensity = 1) {
+  if (!document.body.classList.contains('theme-christmas')) return;
+  const layer = document.getElementById('snowLayer');
+  if (!layer) return;
+
+  // จำกัดเกล็ดหิมะเสริมไม่ให้เกิน 45 เกล็ด ป้องกันมือถือกระตุก
+  const existingBurst = layer.querySelectorAll('.snowflake.burst').length;
+  if (existingBurst >= 45) return;
+
+  const rawCount = Math.round(5 + intensity * 6);
+  const count = Math.min(rawCount, 18, 45 - existingBurst);
+  if (count <= 0) return;
+
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < count; i++) {
+    const el = document.createElement('span');
+    el.className = 'snowflake burst';
+    el.textContent = i % 2 === 0 ? '❄' : '•';
+    el.style.left = `${Math.random() * 100}%`;
+    el.style.fontSize = `${10 + Math.random() * 10}px`;
+    el.style.setProperty('--drift', `${(Math.random() * 70 - 35).toFixed(0)}px`);
+
+    const dur = 3.2 + Math.random() * 2.8;
+    el.style.animationDuration = `${dur.toFixed(2)}s`;
+    frag.appendChild(el);
+
+    setTimeout(() => {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    }, Math.ceil((dur + 0.3) * 1000));
+  }
+  layer.appendChild(frag);
+}
+
+function handleDeviceShake(event) {
+  if (!document.body.classList.contains('theme-christmas')) return;
+  const acc = event.accelerationIncludingGravity || event.acceleration;
+  if (!acc) return;
+
+  const x = Number(acc.x) || 0;
+  const y = Number(acc.y) || 0;
+  const z = Number(acc.z) || 0;
+  const magnitude = Math.sqrt(x * x + y * y + z * z);
+
+  // ค่าแรงโน้มถ่วงปกติอยู่ที่ ~9.8 ถ้าเขย่าเกิน 16 จะเริ่มปล่อยหิมะเพิ่ม
+  const threshold = 16;
+  if (magnitude < threshold) return;
+
+  const now = Date.now();
+  if (now - _lastShakeSpawnAt < 280) return; // กันยิงถี่เกินไป
+  _lastShakeSpawnAt = now;
+
+  const intensity = Math.min(3, (magnitude - threshold) / 6 + 0.6);
+  spawnShakeSnow(intensity);
+}
+
+function enableShakeSnowListener() {
+  if (_shakeListenerBound || typeof window === 'undefined') return;
+  if (typeof DeviceMotionEvent === 'undefined') return;
+
+  // สำหรับ iOS 13+ (Safari) ต้องขออนุญาตเข้าถึงเซ็นเซอร์จากการกดปุ่มของผู้ใช้
+  if (typeof DeviceMotionEvent.requestPermission === 'function') {
+    DeviceMotionEvent.requestPermission()
+      .then((permission) => {
+        if (permission === 'granted' && !_shakeListenerBound) {
+          window.addEventListener('devicemotion', handleDeviceShake, { passive: true });
+          _shakeListenerBound = true;
+        }
+      })
+      .catch(() => {});
+  } else {
+    // Android และเบราว์เซอร์ทั่วไปทำงานได้เลย
+    window.addEventListener('devicemotion', handleDeviceShake, { passive: true });
+    _shakeListenerBound = true;
+  }
+}
+
+window.spawnShakeSnow = spawnShakeSnow;
+window.enableShakeSnowListener = enableShakeSnowListener;
+  
 function toggleHeaderCollapse(forceState) {
   const wrap = document.getElementById('topHeaderWrap');
   if (!wrap) return;
@@ -8210,6 +8308,11 @@ window.addEventListener('DOMContentLoaded', () => {
     }
   } catch (e) { initGameState(); }
   try { applyChristmasTheme(localStorage.getItem(CHRISTMAS_THEME_KEY) !== '0', false); } catch (e) {}
+  try {
+  if (document.body.classList.contains('theme-christmas') && typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission !== 'function') {
+    enableShakeSnowListener();
+  }
+} catch (e) {}
   try { renderAll(); } catch (e) {}setTimeout(() => { try { renderRack(); } catch (e) {} }, 250);
   setTimeout(() => {
     try { loadDictionaryFromClientDevice(); } catch (e) {}
