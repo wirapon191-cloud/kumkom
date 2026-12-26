@@ -2420,6 +2420,276 @@ const riskFactor = Math.max(0.2, Math.min(0.8, baseRisk + aggroShift));
   }
 };
 window.saveMoveAndTacticToCloud = async function(payload) {
+  // =========================================================================
+// Meta-AI: ผู้ตรวจสอบ สังเคราะห์ และเสนอแนะระบบ AI แบบ Dynamic (ตรวจได้ทุกตัว)
+// =========================================================================
+window.aiMetaAdvisor = {
+  _customRegistry: new Map(),
+
+  // ลงทะเบียน AI ตัวใหม่เพิ่มเติมได้ไม่จำกัด
+  registerAiModule(id, meta = {}) {
+    if (!id) return false;
+    this._customRegistry.set(String(id), {
+      id: String(id),
+      check: typeof meta.check === 'function' ? meta.check : () => true,
+      source: meta.source || 'registered',
+      note: meta.note || 'โมดูล AI ที่ลงทะเบียนเพิ่มเติม'
+    });
+    return true;
+  },
+
+  // สแกนค้นหา AI ทุกตัวที่มีอยู่จริงในระบบอัตโนมัติ
+  discoverAllAiModules() {
+    const found = new Map();
+    const add = (id, active, source, note) => {
+      if (!found.has(id)) {
+        found.set(id, { id, active: Boolean(active), source, note: note || '-' });
+      }
+    };
+
+    // 1) โมดูลหลักที่อยู่บน window
+    for (const key of Object.keys(window)) {
+      if (/^ai[A-Z]/.test(key) && window[key]) {
+        const val = window[key];
+        if (typeof val === 'object' || typeof val === 'function') {
+          add(key, true, 'window', 'โมดูล AI ระดับระบบ');
+        }
+      }
+    }
+
+    // 2) โมดูล AI ภายในสคริปต์ (ตรวจว่ามีฟังก์ชันอยู่จริงหรือไม่)
+    const internalChecks = [
+      ['evaluateAntiBingoTactics', typeof evaluateAntiBingoTactics === 'function', 'คำนวณคะแนนแท็กติก/ป้องกันบิงโก'],
+      ['evaluateAiRackLeave', typeof evaluateAiRackLeave === 'function', 'ประเมินทรงรางหลังลงเบี้ย'],
+      ['evaluateOpeningAndTempo', typeof evaluateOpeningAndTempo === 'function', 'คุมจังหวะเกมเปิด/ปิดกระดาน'],
+      ['evaluateEndgameExact', typeof evaluateEndgameExact === 'function', 'คำนวณปิดเกมหมดแป้นตอนถุงหมด'],
+      ['estimateOpponentBestCounterThreat', typeof estimateOpponentBestCounterThreat === 'function', 'จำลองคำสวนกลับ 2 ชั้น (2-Ply)'],
+      ['recordAiFailureCase', typeof recordAiFailureCase === 'function', 'บันทึกเคสพลาดเพื่อจูนน้ำหนักอัตโนมัติ'],
+      ['findMovesForRack', typeof findMovesForRack === 'function', 'ค้นหาคำลงทั้งหมดของ AI'],
+      ['findLongAndBingoDictionaryMoves', typeof findLongAndBingoDictionaryMoves === 'function', 'ค้นหาคำยาว 3-9 ตัวและบิงโก']
+    ];
+    for (const [id, ok, note] of internalChecks) {
+      add(id, ok, 'internal', note);
+    }
+
+    // 3) โมดูลที่ผู้ใช้ลงทะเบียนเพิ่มผ่าน registerAiModule()
+    for (const [id, meta] of this._customRegistry.entries()) {
+      let ok = false;
+      try { ok = Boolean(meta.check()); } catch (e) { ok = false; }
+      add(id, ok, meta.source, meta.note);
+    }
+
+    return Array.from(found.values());
+  },
+
+  // ตรวจสอบ วิเคราะห์ สังเคราะห์ และเสนอแนะทั้งหมด
+  runFullAudit() {
+    const aiModules = this.discoverAllAiModules();
+    const activeModules = aiModules.filter((m) => m.active).length;
+    const inactiveModules = aiModules.length - activeModules;
+
+    const stratStats = (window.aiStrategyHub && window.aiStrategyHub.stats) ? window.aiStrategyHub.stats : {};
+    const strategyKeys = Object.keys(stratStats);
+    const customStrategyKeys = strategyKeys.filter((k) => k.startsWith('custom:'));
+
+    const matches = (typeof cloudMatchesCache !== 'undefined' && Array.isArray(cloudMatchesCache))
+      ? cloudMatchesCache
+      : [];
+    let wins = 0, losses = 0, draws = 0, sumAi = 0, sumHuman = 0;
+    for (const m of matches) {
+      const a = Number(m.aiScore) || 0;
+      const h = Number(m.humanScore) || 0;
+      sumAi += a;
+      sumHuman += h;
+      if (a > h) wins++;
+      else if (a < h) losses++;
+      else draws++;
+    }
+    const matchesAnalyzed = matches.length;
+    const winRatePercent = matchesAnalyzed > 0 ? Math.round((wins / matchesAnalyzed) * 100) : 0;
+    const avgAiScore = matchesAnalyzed > 0 ? Math.round(sumAi / matchesAnalyzed) : 0;
+    const avgHumanScore = matchesAnalyzed > 0 ? Math.round(sumHuman / matchesAnalyzed) : 0;
+
+    const pen = window.cachedAiPenaltyWeights || {};
+    const learnedHighWords = (typeof aiLearningMemory !== 'undefined' && aiLearningMemory.highScoringWords)
+      ? aiLearningMemory.highScoringWords.size
+      : 0;
+    const backupTopWords = Object.keys(window.cloudBackupTopWords || {}).length;
+
+    // วิเคราะห์และสร้างข้อเสนอแนะการปรับจูนอัตโนมัติ
+    const recommendationsToTune = [];
+    if (inactiveModules > 0) {
+      recommendationsToTune.push(`พบโมดูล AI ที่ยังไม่พร้อมใช้งาน ${inactiveModules} ตัว — ควรตรวจสอบชื่อฟังก์ชันและการเชื่อมต่อใน index.html`);
+    }
+    if (matchesAnalyzed >= 3 && winRatePercent < 45) {
+      recommendationsToTune.push(`Win Rate ของ AI อยู่ที่ ${winRatePercent}% (ค่อนข้างต่ำ) — แนะนำเพิ่มน้ำหนักคำพาดซ้อนและลดความกลัวเสี่ยง (aggroShift) ใน aiCouncil`);
+    } else if (matchesAnalyzed >= 3 && winRatePercent > 70) {
+      recommendationsToTune.push(`Win Rate ของ AI อยู่ที่ ${winRatePercent}% (สูงมาก) — ระบบเล่นได้แข็งแกร่งแล้ว อาจคงความสมดุลนี้ไว้`);
+    }
+    if ((Number(pen.passDeadlock) || 0) >= 6) {
+      recommendationsToTune.push(`พบเคสผ่านตาช่วงท้ายเกมบ่อย (passDeadlock=${pen.passDeadlock}) — ควรเร่งระบายเบี้ยหนัก 6-8 แต้มให้เร็วขึ้นช่วงกลางเกม`);
+    }
+    if ((Number(pen.exposed5x) || 0) >= 15) {
+      recommendationsToTune.push(`พบการเปิดช่อง 5x ให้คู่แข่งสวนกลับบ่อย (exposed5x=${pen.exposed5x}) — ควรคงน้ำหนักป้องกันใน Critic AI`);
+    }
+    if (recommendationsToTune.length === 0) {
+      recommendationsToTune.push('ระบบ AI ทุกโมดูลทำงานสมดุลดี ยังไม่พบจุดผิดปกติที่ต้องรีบแก้ไข');
+    }
+
+    // ข้อเสนอแนะ AI แบบใหม่ที่ควรเพิ่มในอนาคต
+    const suggestedNewAiTypes = [
+      'Pattern Snapshot AI: วิเคราะห์รูปกระดานจาก boardSnapshot เพื่อจำตำแหน่งวางที่มักโดนแทนที่เบี้ยเก่า',
+      'Tile Counting AI: คำนวณความน่าจะเป็นของเบี้ยที่เหลือในถุงจริง เพื่อตัดสินใจเปลี่ยนเบี้ยแม่นยำขึ้น',
+      'Opponent Style AI: จับสไตล์ผู้เล่นแต่ละคน (สายบิงโก / สายพาดซ้อน / สายปิดกระดาน) แล้วเลือกแผนแก้ทางอัตโนมัติ'
+    ];
+
+    const report = {
+      timestamp: new Date().toLocaleString('th-TH'),
+      discovery: {
+        totalModulesFound: aiModules.length,
+        activeModules,
+        inactiveModules,
+        discoveredStrategyTags: strategyKeys.length,
+        customDiscoveredStrategies: customStrategyKeys.length
+      },
+      summary: {
+        matchesAnalyzed,
+        wins,
+        losses,
+        draws,
+        winRatePercent,
+        avgAiScore,
+        avgHumanScore,
+        learnedHighWords,
+        backupTopWords
+      },
+      penaltyWeights: pen,
+      aiModules,
+      recommendationsToTune,
+      suggestedNewAiTypes
+    };
+
+    console.group(`🧠 รายงาน AI Meta-Advisor (${report.timestamp})`);
+    console.table(aiModules);
+    console.log('📊 สรุปสถิติ:', report.summary);
+    console.log('🛠️ ข้อเสนอแนะการปรับจูน:', report.recommendationsToTune);
+    console.log('💡 AI แบบใหม่ที่แนะนำให้เพิ่ม:', report.suggestedNewAiTypes);
+    console.groupEnd();
+
+    return report;
+  },
+
+  // สร้างรายงานสรุปแบบข้อความอ่านง่าย
+  formatTextReport(report = null) {
+    const r = report || this.runFullAudit();
+    const lines = [
+      `🧠 รายงานวิเคราะห์ AI (${r.timestamp})`,
+      `• โมดูลที่พบ: ${r.discovery.totalModulesFound} ตัว (พร้อมใช้งาน ${r.discovery.activeModules} / ยังไม่พร้อม ${r.discovery.inactiveModules})`,
+      `• กลยุทธ์ที่เรียนรู้: ${r.discovery.discoveredStrategyTags} แท็ก (ค้นพบใหม่ ${r.discovery.customDiscoveredStrategies} แบบ)`,
+      `• แมตช์ที่วิเคราะห์: ${r.summary.matchesAnalyzed} เกม | ชนะ ${r.summary.wins} / แพ้ ${r.summary.losses} / เสมอ ${r.summary.draws} (${r.summary.winRatePercent}%)`,
+      `• คะแนนเฉลี่ย: AI ${r.summary.avgAiScore} vs ผู้เล่น ${r.summary.avgHumanScore}`,
+      `• คลังคำเรียนรู้: ในเครื่อง ${r.summary.learnedHighWords} คำ | สำรองคลาวด์ ${r.summary.backupTopWords} คำ`,
+      '',
+      '🛠️ จุดที่ควรปรับจูน:',
+      ...r.recommendationsToTune.map((x, i) => `  ${i + 1}. ${x}`),
+      '',
+      '💡 AI แบบใหม่ที่แนะนำ:',
+      ...r.suggestedNewAiTypes.map((x, i) => `  ${i + 1}. ${x}`)
+    ];
+    return lines.join('\n');
+  },
+
+  // สร้างรายงานรูปแบบ Markdown พร้อมตารางโมดูล AI
+  formatMarkdownReport(report = null) {
+    const r = report || this.runFullAudit();
+    const rows = (r.aiModules || [])
+      .map((m) => `| ${m.id} | ${m.active ? '✅ พร้อม' : '⚠️ ไม่พร้อม'} | ${m.source} | ${m.note || '-'} |`)
+      .join('\n');
+
+    return [
+      `# รายงานวิเคราะห์ AI (${r.timestamp})`,
+      '',
+      `- **โมดูลที่พบ:** ${r.discovery.totalModulesFound} ตัว (พร้อมใช้งาน ${r.discovery.activeModules})`,
+      `- **สถิติแมตช์:** ${r.summary.matchesAnalyzed} เกม (ชนะ ${r.summary.wins}, แพ้ ${r.summary.losses}, เสมอ ${r.summary.draws}, Win Rate ${r.summary.winRatePercent}%)`,
+      `- **คะแนนเฉลี่ย:** AI ${r.summary.avgAiScore} : ผู้เล่น ${r.summary.avgHumanScore}`,
+      '',
+      '| โมดูล AI | สถานะ | ที่มา | รายละเอียด |',
+      '| --- | --- | --- | --- |',
+      rows,
+      '',
+      '## ข้อเสนอแนะการปรับจูน',
+      ...r.recommendationsToTune.map((x) => `- ${x}`),
+      '',
+      '## AI แบบใหม่ที่แนะนำ',
+      ...r.suggestedNewAiTypes.map((x) => `- ${x}`)
+    ].join('\n');
+  },
+
+  // ส่งออกข้อมูลรายงานเป็น JSON (พร้อมคัดลอกลง Clipboard อัตโนมัติ)
+  async exportReportJson(copyToClipboard = true) {
+    const report = this.runFullAudit();
+    const jsonText = JSON.stringify(report, null, 2);
+    if (copyToClipboard && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try {
+        await navigator.clipboard.writeText(jsonText);
+      } catch (e) {}
+    }
+    return jsonText;
+  },
+
+  // แสดงรายงานบนหน้าจอเกมผ่าน Modal ที่มีอยู่แล้ว (ไม่ต้องเปิด F12)
+  openReportModal() {
+    const report = this.runFullAudit();
+    const modal = document.getElementById('historyDetailModal');
+    const titleEl = document.getElementById('historyDetailTitle');
+    const bodyEl = document.getElementById('historyDetailBody');
+    if (!modal || !titleEl || !bodyEl) {
+      console.log(this.formatTextReport(report));
+      return report;
+    }
+
+    modal.style.zIndex = '290';
+    titleEl.textContent = `🧠 รายงาน AI Advisor (${report.discovery.activeModules}/${report.discovery.totalModulesFound} พร้อมใช้)`;
+
+    const moduleRowsHtml = (report.aiModules || [])
+      .map((m) => `
+        <div style="display:flex;justify-content:space-between;gap:8px;padding:4px 6px;border-bottom:1px solid rgba(255,255,255,0.08);font-size:0.74rem;">
+          <span><b style="color:${m.active ? '#86efac' : '#fda4af'};">${m.active ? '✅' : '⚠️'} ${m.id}</b></span>
+          <span style="color:#cbd5e1;text-align:right;">${m.note || '-'}</span>
+        </div>
+      `)
+      .join('');
+
+    bodyEl.innerHTML = `
+      <div style="background:rgba(0,0,0,0.35);border:1px solid rgba(250,204,21,0.35);border-radius:10px;padding:9px;line-height:1.6;">
+        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:8px;font-size:0.76rem;">
+          <div style="background:rgba(255,255,255,0.05);padding:6px 8px;border-radius:8px;">
+            <div style="color:#a6c4b6;">สถิติแมตช์ (${report.summary.matchesAnalyzed} เกม)</div>
+            <div style="color:#fde047;font-weight:800;">${report.summary.wins}W / ${report.summary.losses}L / ${report.summary.draws}D (${report.summary.winRatePercent}%)</div>
+          </div>
+          <div style="background:rgba(255,255,255,0.05);padding:6px 8px;border-radius:8px;">
+            <div style="color:#a6c4b6;">คะแนนเฉลี่ย AI : ผู้เล่น</div>
+            <div style="color:#86efac;font-weight:800;">${report.summary.avgAiScore} : ${report.summary.avgHumanScore}</div>
+          </div>
+        </div>
+        <div style="font-size:0.78rem;font-weight:800;color:#fde68a;margin-bottom:4px;">🛠️ ข้อเสนอแนะการปรับจูน</div>
+        <ul style="margin:0 0 8px 16px;padding:0;font-size:0.76rem;color:#f8fafc;">
+          ${report.recommendationsToTune.map((x) => `<li>${x}</li>`).join('')}
+        </ul>
+        <div style="font-size:0.78rem;font-weight:800;color:#7dd3fc;margin-bottom:4px;">💡 AI แบบใหม่ที่แนะนำ</div>
+        <ul style="margin:0 0 8px 16px;padding:0;font-size:0.76rem;color:#e0f2fe;">
+          ${report.suggestedNewAiTypes.map((x) => `<li>${x}</li>`).join('')}
+        </ul>
+        <div style="font-size:0.78rem;font-weight:800;color:#86efac;margin-bottom:4px;">🧩 โมดูล AI ที่ตรวจพบทั้งหมด</div>
+        <div style="max-height:170px;overflow-y:auto;background:rgba(0,0,0,0.28);border-radius:8px;">
+          ${moduleRowsHtml}
+        </div>
+      </div>
+    `;
+    modal.classList.add('open');
+    return report;
+  }
+};
   const connected = await ensureCloudConnected();
   if (!connected || !cloudDb || !cloudUser) return;
   try {
