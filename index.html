@@ -2428,13 +2428,15 @@ window.fetchCloudMatchesHistory = async function() {
 };
 
 window.saveCompletedMatchToCloud = async function() {
+  if (state.matchSavedToCloud) return;
+     state.matchSavedToCloud = true;
   const connected = await ensureCloudConnected();
-  if (!connected || !cloudDb || !cloudUser) return;
+ if (!connected || !cloudDb || !cloudUser) { state.matchSavedToCloud = false; return; }
   try {
     const hScore = Number(state.humanScore) || 0;
     const aScore = Number(state.aiScore) || 0;
     // AI คัดกรอง: ไม่บันทึกแมตช์ 0:0 หรือคะแนนไม่ถึง 200 ขึ้นคลาวด์
-    if (Math.max(hScore, aScore) < 200) return;
+    if (Math.max(hScore, aScore) < 200) { state.matchSavedToCloud = false; return; }
     const now = Date.now();
       const historyCompact = (state.history || []).slice(0, 60).map((h) => ({
       turn: h.turn || 0,
@@ -2457,7 +2459,7 @@ window.saveCompletedMatchToCloud = async function() {
       reason: (state.gameOverSummary && state.gameOverSummary.reason) ? String(state.gameOverSummary.reason) : '',
       historyCompact
     });
-  } catch (e) {}
+  } catch (e) { state.matchSavedToCloud = false; }
 };
 window.captureMiniBoardSnapshot = function() {
   const oldTiles = [];
@@ -3551,6 +3553,7 @@ const state = {
   consecutiveZeroTurns: 0,
   gameOver: false,
   gameOverSummary: null,
+  matchSavedToCloud: false, // ป้องกันการบันทึกแมตช์เดิมซ้ำขึ้นคลาวด์
   history: [],
   pendingAckAction: null,
   pendingChoiceCallback: null,
@@ -7888,6 +7891,7 @@ function initGameState() {
   state.consecutiveZeroTurns = 0;
   state.gameOver = false;
   state.gameOverSummary = null;
+  state.matchSavedToCloud = false;
   state.history = [];
   state.isAiThinking = false;
   state.aiSessionToken = (state.aiSessionToken || 0) + 1;
