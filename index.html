@@ -1025,7 +1025,89 @@
     opacity: 1;
     transform: translate(-50%, 0);
   }
+/* ===== ธีมตกแต่งคริสต์มาส ===== */
+body.theme-christmas {
+  --bg-deep: #0b2218;
+  --panel-bg: #163b29;
+  --panel-border: rgba(248, 113, 113, 0.55);
+  --board-pink: #fff1f2;
+  --board-pink-border: #dc2626;
+  --gold-1: #fef9c3;
+  --gold-2: #facc15;
+  --gold-3: #b91c1c;
+}
 
+/* แถบเมนู + เส้นไฟคริสต์มาสบาง ๆ */
+body.theme-christmas .top-header,
+body.theme-christmas .collapsed-bar {
+  background: linear-gradient(180deg, #7f1d1d 0%, #14532d 100%);
+  border-color: #fde047;
+  box-shadow: 0 2px 0 rgba(250, 204, 21, 0.55), 0 0 12px rgba(220, 38, 38, 0.25);
+}
+
+/* ขอบกระดานลายลูกกวาดแคนดี้ (Candy Cane) */
+body.theme-christmas .board-stage {
+  background: repeating-linear-gradient(
+    -45deg,
+    #dc2626,
+    #dc2626 10px,
+    #ffffff 10px,
+    #ffffff 20px
+  );
+  border-color: #fde047;
+}
+
+body.theme-christmas .side-panel {
+  background: linear-gradient(180deg, #14532d 0%, #092214 100%);
+  border-color: rgba(252, 211, 77, 0.55);
+}
+
+/* เบี้ยสีคริสต์มาสอ่านชัด */
+body.theme-christmas .tile-piece {
+  background: linear-gradient(180deg, #fef2f2 0%, #fca5a5 48%, #dc2626 100%);
+  border-color: #fde047;
+  color: #14532d;
+}
+
+body.theme-christmas .tile-piece.locked-tile {
+  background: linear-gradient(180deg, #fef9c3 0%, #fde047 100%);
+  border-color: #15803d;
+  color: #7f1d1d;
+}
+
+/* แสงสีทองอบอุ่นตอนถึงตา */
+body.theme-christmas .score-box.active-turn {
+  border-color: #fde047;
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.5), 0 0 6px rgba(220, 38, 38, 0.35);
+}
+
+/* ชั้นหิมะเบา ๆ อยู่ด้านหลังและคลิกทะลุได้ 100% */
+.snow-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  overflow: hidden;
+  display: none;
+}
+
+body.theme-christmas .snow-layer {
+  display: block;
+}
+
+.snowflake {
+  position: absolute;
+  top: -12px;
+  color: rgba(255, 255, 255, 0.45);
+  animation: snowFall linear infinite;
+  user-select: none;
+  will-change: transform;
+}
+
+@keyframes snowFall {
+  0% { transform: translateY(-12px) translateX(0); }
+  100% { transform: translateY(105dvh) translateX(18px); }
+}
   /* ปุ่มลอยขนาดเล็กด้านซ้ายกลาง สำหรับเลื่อนกลับขึ้นบนสุด */
   .scroll-top-fab {
     position: fixed;
@@ -1067,6 +1149,7 @@
 </style>
 </head>
 <body>
+  <div class="snow-layer" id="snowLayer" aria-hidden="true"></div>
 <div class="app-shell">
   <div class="top-header-wrap collapsed" id="topHeaderWrap">
     <div class="collapsed-bar" id="collapsedBar">
@@ -1076,6 +1159,7 @@
     <div class="top-header">
       <div class="brand-title">🏆 คำคมประถมศึกษา</div>
       <div class="top-actions">
+        <button type="button" class="mini-pill-btn" id="christmasThemeBtn" onclick="toggleChristmasTheme()">🎄 ธีมคริสต์มาส</button>
         <button type="button" class="mini-pill-btn" id="dictStatusBadge" onclick="loadDictionaryFromClientDevice(true)">📖 กำลังโหลดพจนานุกรม ราชบัณฑิตฯ...</button>
         <button type="button" class="mini-pill-btn timer-mode-timed" id="timerModeToggleBtn" onclick="toggleTimerMode()" title="กดเพื่อสลับระหว่างโหมดใช้เวลา 20:00 และโหมดไม่ใช้เวลา">⏱️ โหมดเวลา: ใช้เวลา 20:00</button>
         <button type="button" class="mini-pill-btn timer-mode-unlimited" id="solverFeatureToggleBtn" onclick="toggleSolverFeatureEnabled()" title="กดเพื่อเปิดหรือปิดการใช้งานปุ่มหาทุกความเป็นไปได้">🚫 ตัวช่วย: ปิด</button>
@@ -7244,6 +7328,50 @@ function showToast(msg) {
     el.classList.remove('show');
   }, 2800);
 }
+const CHRISTMAS_THEME_KEY = 'kumkom_christmas_theme_v1';
+
+function ensureSnowflakes() {
+  const layer = document.getElementById('snowLayer');
+  if (!layer || layer.dataset.ready === '1') return;
+  layer.dataset.ready = '1';
+  const count = 16; // น้อย ๆ ลื่นทั้งคอมและมือถือ
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < count; i++) {
+    const el = document.createElement('span');
+    el.className = 'snowflake';
+    el.textContent = i % 3 === 0 ? '❄' : '•';
+    el.style.left = `${(i * 6.2) % 100}%`;
+    el.style.fontSize = `${9 + (i % 3) * 3}px`;
+    el.style.animationDuration = `${9 + (i % 5) * 2.5}s`;
+    el.style.animationDelay = `${-(i % 6) * 1.6}s`;
+    frag.appendChild(el);
+  }
+  layer.appendChild(frag);
+}
+
+function applyChristmasTheme(enabled, save = true) {
+  const active = Boolean(enabled);
+  document.body.classList.toggle('theme-christmas', active);
+  if (active) ensureSnowflakes();
+
+  const btn = document.getElementById('christmasThemeBtn');
+  if (btn) btn.textContent = active ? '🎄 คริสต์มาส: เปิด' : '🎄 ธีมคริสต์มาส';
+
+  const humanLabel = document.getElementById('humanPlayerLabel');
+  if (humanLabel) humanLabel.textContent = active ? '🎅 ผู้เข้าแข่งขัน' : '🏆 ผู้เข้าแข่งขัน';
+
+  const aiLabel = document.getElementById('aiPlayerLabel');
+  if (aiLabel) aiLabel.textContent = active ? '⛄ AI' : '🤖 AI';
+
+  if (save) {
+    try { localStorage.setItem(CHRISTMAS_THEME_KEY, active ? '1' : '0'); } catch (e) {}
+  }
+}
+
+function toggleChristmasTheme() {
+  const next = !document.body.classList.contains('theme-christmas');
+  applyChristmasTheme(next, true);
+}
 
 function toggleHeaderCollapse(forceState) {
   const wrap = document.getElementById('topHeaderWrap');
@@ -8049,7 +8177,7 @@ window.addEventListener('DOMContentLoaded', () => {
       startGameClock();
     }
   } catch (e) { initGameState(); }
-  
+  try { applyChristmasTheme(localStorage.getItem(CHRISTMAS_THEME_KEY) === '1', false); } catch (e) {}
   try { renderAll(); } catch (e) {}setTimeout(() => { try { renderRack(); } catch (e) {} }, 250);
   setTimeout(() => {
     try { loadDictionaryFromClientDevice(); } catch (e) {}
