@@ -1858,7 +1858,7 @@ async function initCloudBackend() {
       await window.syncGlobalAiWordsFromCloud();
       startRealtimeAiLearningListeners();subscribeBackupBundlesRealtime();if (window.aiStrategyHub && typeof window.aiStrategyHub.subscribeRealtime === 'function') {
   window.aiStrategyHub.subscribeRealtime();
-}
+}window.fetchCloudMatchesHistory().catch(() => {});
     }
     return cloudReady;
   } catch (err) {
@@ -2156,7 +2156,12 @@ window.fetchCloudMatchesHistory = async function() {
     const snap = await getDocs(colRef);
     const list = [];
     snap.forEach((docSnap) => {
-      list.push({ id: docSnap.id, ...docSnap.data() });
+      const m = { id: docSnap.id, ...docSnap.data() };
+      const hScore = Number(m.humanScore) || 0;
+      const aScore = Number(m.aiScore) || 0;
+      // AI คัดกรองแมตช์ 0:0 หรือไม่มีฝ่ายใดถึง 200 แต้มออก
+      if (Math.max(hScore, aScore) < 200) return;
+      list.push(m);
     });
     list.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
     cloudMatchesCache = list;
@@ -2170,6 +2175,10 @@ window.saveCompletedMatchToCloud = async function() {
   const connected = await ensureCloudConnected();
   if (!connected || !cloudDb || !cloudUser) return;
   try {
+    const hScore = Number(state.humanScore) || 0;
+    const aScore = Number(state.aiScore) || 0;
+    // AI คัดกรอง: ไม่บันทึกแมตช์ 0:0 หรือคะแนนไม่ถึง 200 ขึ้นคลาวด์
+    if (Math.max(hScore, aScore) < 200) return;
     const now = Date.now();
     const historyCompact = (state.history || []).slice(0, 60).map((h) => ({
       turn: h.turn || 0,
@@ -2276,15 +2285,17 @@ window.openCloudHistoryModal = async function() {
     return;
   }
 
-  bodyEl.innerHTML = `<div style="text-align:center;color:#7dd3fc;padding:18px;">⏳ กำลังดึงประวัติการเล่นและเทคนิคของผู้เล่นทุกคนจากคลาวด์...</div>`;
-  const matches = await window.fetchCloudMatchesHistory();
-  const tacticsList = Array.isArray(window.cloudAiTactics) ? window.cloudAiTactics : [];
-  const addedList = Array.isArray(window.cloudAddedWords) ? window.cloudAddedWords : [];
-  const removedList = Array.isArray(window.cloudRemovedWords) ? window.cloudRemovedWords : [];
-  const allWordsList = Array.isArray(window.cloudAllWords) ? window.cloudAllWords : [];
-  allWordsList.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-  tacticsList.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-  matches.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+ const renderCloudHistoryContent = (rawMatches) => {
+    const matches = (Array.isArray(rawMatches) ? rawMatches : []).filter(
+      (m) => Math.max(Number(m.humanScore) || 0, Number(m.aiScore) || 0) >= 200
+    );
+    const tacticsList = Array.isArray(window.cloudAiTactics) ? window.cloudAiTactics : [];
+    const addedList = Array.isArray(window.cloudAddedWords) ? window.cloudAddedWords : [];
+    const removedList = Array.isArray(window.cloudRemovedWords) ? window.cloudRemovedWords : [];
+    const allWordsList = Array.isArray(window.cloudAllWords) ? window.cloudAllWords : [];
+    allWordsList.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+    tacticsList.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+    matches.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
 
   const dictManageHtml = `
     <div style="background:rgba(15,45,34,0.85);border:1px solid rgba(244,178,67,0.45);border-radius:10px;padding:9px 10px;margin-bottom:10px;">
@@ -2375,7 +2386,18 @@ window.openCloudHistoryModal = async function() {
     ${tacticsHtml}
   `;
 };
+  
+// แสดงข้อมูลจากแคชทันทีเมื่อกดเปิด
+if (Array.isArray(cloudMatchesCache) && cloudMatchesCache.length > 0) {
+renderCloudHistoryContent(cloudMatchesCache);
+} else {
+bodyEl.innerHTML = `<div style="text-align:center;color:#7dd3fc;padding:18px;">⏳ กำลังดึงประวัติการเล่นล่าสุด...</div>`;
+}
 
+// ดึงข้อมูลล่าสุดจาก Firestore เบื้องหลังแล้วอัปเดตซ้ำ
+const latestMatches = await window.fetchCloudMatchesHistory();
+renderCloudHistoryContent(latestMatches);
+};
 // คำต้องห้ามที่ไม่อยู่ในพจนานุกรมฉบับราชบัณฑิตยสถาน พ.ศ. ๒๕๕๔ หรือรูปอักขระที่ไม่มีความหมายเดี่ยว
 const NON_RID_EXCLUDED_WORDS = new Set([
   'โส', 'พีน', 'ใหม', 'คิง', 'ตง', 'ยง', 'รร', 'ปฏ', 'อฏ', 'มข', 'หสี', 'ขึ้ด', 'ฉี่ก', 'ดี้', 'แฟ', 'นัฐ', 'นั', 'ฟา'
