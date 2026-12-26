@@ -7130,6 +7130,7 @@ function renderScoreAndHistory() {
 }
 
 function renderAll() {
+  saveMatchSessionToStorage();
   renderBoardAndSubGrid();
   renderVowelBar();
   renderRack();
@@ -7485,7 +7486,69 @@ function refillRack(rackArr) {
     }
   }
 }
+const MATCH_SESSION_STORAGE_KEY = 'kumkom_active_match_session_v1';
 
+function saveMatchSessionToStorage() {
+  try {
+    if (state.gameOver || (state.mp && state.mp.active)) return;
+    const payload = {
+      savedAt: Date.now(),
+      board: state.board,
+      subMarks: state.subMarks,
+      bag: state.bag,
+      rack: state.rack,
+      aiRack: state.aiRack,
+      turn: state.turn,
+      turnCount: state.turnCount,
+      humanScore: state.humanScore,
+      aiScore: state.aiScore,
+      useTimer: state.useTimer,
+      humanTimeLeft: state.humanTimeLeft,
+      aiTimeLeft: state.aiTimeLeft,
+      humanPasses: state.humanPasses,
+      aiPasses: state.aiPasses,
+      consecutiveZeroTurns: state.consecutiveZeroTurns,
+      history: state.history
+    };
+    localStorage.setItem(MATCH_SESSION_STORAGE_KEY, JSON.stringify(payload));
+  } catch (e) {}
+}
+
+function clearMatchSessionStorage() {
+  try { localStorage.removeItem(MATCH_SESSION_STORAGE_KEY); } catch (e) {}
+}
+
+function restoreMatchSessionFromStorage() {
+  try {
+    const raw = localStorage.getItem(MATCH_SESSION_STORAGE_KEY);
+    if (!raw) return false;
+    const d = JSON.parse(raw);
+    if (!d || !Array.isArray(d.board) || d.board.length !== ROWS) return false;
+    if (Date.now() - (d.savedAt || 0) > 24 * 60 * 60 * 1000) return false;
+
+    state.board = d.board;
+    state.subMarks = Array.isArray(d.subMarks) ? d.subMarks : state.subMarks;
+    state.bag = Array.isArray(d.bag) ? d.bag : state.bag;
+    state.rack = Array.isArray(d.rack) ? d.rack : state.rack;
+    state.aiRack = Array.isArray(d.aiRack) ? d.aiRack : state.aiRack;
+    state.turn = d.turn === 'ai' ? 'ai' : 'human';
+    state.turnCount = Number(d.turnCount) || 1;
+    state.humanScore = Number(d.humanScore) || 0;
+    state.aiScore = Number(d.aiScore) || 0;
+    state.useTimer = d.useTimer !== false;
+    state.humanTimeLeft = Number(d.humanTimeLeft) || MATCH_TIME_SECONDS;
+    state.aiTimeLeft = Number(d.aiTimeLeft) || MATCH_TIME_SECONDS;
+    state.humanPasses = Number(d.humanPasses) || 0;
+    state.aiPasses = Number(d.aiPasses) || 0;
+    state.consecutiveZeroTurns = Number(d.consecutiveZeroTurns) || 0;
+    state.history = Array.isArray(d.history) ? d.history : [];
+    state.gameOver = false;
+    state.isAiThinking = false;
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
 function initGameState() {
   state.board = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
   state.subMarks = Array.from({ length: ROWS }, () =>
@@ -7522,6 +7585,7 @@ function initGameState() {
 
 function resetNewGame() {
   initGameState();
+  clearMatchSessionStorage();
   renderAll();
   showToast('เริ่มเกมใหม่เรียบร้อยแล้ว!');
 }
@@ -7532,7 +7596,8 @@ function checkAndHandleGameEnd() {
   const aiEmpty = state.aiRack.filter(Boolean).length === 0;
 
   if (state.bag.length === 0 && (humanEmpty || aiEmpty)) {
-    stopGameClock();
+    stopGameClock(); 
+    clearMatchSessionStorage();
     state.gameOver = true;
     const bonusOwner = humanEmpty ? 'human' : 'ai';
     const remainSum = (humanEmpty ? state.aiRack : state.rack)
@@ -7973,7 +8038,13 @@ window.addEventListener('DOMContentLoaded', () => {
   try { loadCachedAiTacticWeights(); } catch (e) {} try { loadAiAutoTuningWeights(); } catch (e) {}try { loadCachedBackupBundleToAi(); } catch (e) {}
   try { bindSafeModalControls(); } catch (e) {}
   try { initScrollTopFab(); } catch (e) {}
-  try { initGameState(); } catch (e) {}
+  try {
+    if (!restoreMatchSessionFromStorage()) {
+      initGameState();
+    } else {
+      startGameClock();
+    }
+  } catch (e) { initGameState(); }
   try { renderAll(); } catch (e) {}
   setTimeout(() => {
     try { loadDictionaryFromClientDevice(); } catch (e) {}
