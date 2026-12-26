@@ -2265,6 +2265,7 @@ window.openCloudTacticDetail = function(idx) {
   const titleEl = document.getElementById('historyDetailTitle');
   const bodyEl = document.getElementById('historyDetailBody');
   if (!modal || !titleEl || !bodyEl) return;
+  modal.style.zIndex = '260';
 
   const tacticsTags = Array.isArray(t.tactics) && t.tactics.length > 0
     ? t.tactics.map((tg) => `<span style="display:inline-block;background:rgba(56,189,248,0.18);border:1px solid rgba(125,211,252,0.5);color:#7dd3fc;border-radius:999px;padding:2px 8px;font-size:0.74rem;font-weight:700;margin:2px 3px 2px 0;">${tg}</span>`).join('')
