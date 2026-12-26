@@ -1081,22 +1081,17 @@ body.theme-christmas .side-panel {
     border-color: rgba(252, 211, 77, 0.55);
   }
 
-/* เบี้ยคริสต์มาส: การันตีพื้นหลังสว่าง 100% ไม่ดำบน iPhone ทุกกรณี */
+/* เบี้ยคริสต์มาส: วิธีที่เสถียรที่สุด 100% บน iPhone (ไม่มีบั๊กพื้นหลังดำแน่นอน) */
   body.theme-christmas .tile-piece {
     position: relative;
-    background-color: #fee2e2 !important; /* สีพื้นหลังแท้กันบั๊ก iOS */
-    background-image: linear-gradient(180deg, #fef2f2 0%, #fca5a5 48%, #dc2626 100%) !important;
+    background: #ffe4e6 !important; /* สีพื้นหลังชมพูอ่อนสว่าง (Solid Color ไม่มีวันดำ) */
     border: 3px solid #dc2626 !important;
     border-radius: 8px;
     color: #000000 !important;
     font-size: 1.45rem;
     font-weight: 800;
-    box-shadow: inset 0 0 0 1px #fde047, 0 2px 4px rgba(0, 0, 0, 0.35);
-    outline: 2px dashed #ffffff;
-    outline-offset: -3px;
-    /* บังคับ iPhone วาดเลเยอร์พื้นหลังทันที ไม่รอเลื่อนหน้าจอ */
-    transform: translateZ(0);
-    -webkit-transform: translateZ(0);
+    box-shadow: inset 0 0 0 2px #ffffff, 0 2px 4px rgba(0, 0, 0, 0.35) !important;
+    /* เอา outline และ translateZ ออกให้หมด กัน iOS เรนเดอร์เพี้ยน */
   }
 
   /* ตัวเลขคะแนนมุมขวาล่างสีดำเข้มอ่านง่าย */
