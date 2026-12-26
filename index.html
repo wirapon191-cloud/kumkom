@@ -2086,7 +2086,7 @@ window.aiStrategyHub = {
       }
       if (bagLeft > 12) {
         if (remainVowels >= 1 && remainConsonants >= 2) score += 8; // รางสวยพร้อมต่อ
-        if (usedBlank && cand.score < 32) score -= 22; // หวง '?' ถ้าแต้มยังไม่ถึง
+        if (usedBlank && cand.score < 32) score -= 45; // หวง '?' ถ้าแต้มยังไม่ถึง
       } else {
         // ท้ายเกม: เร่งระบายเบี้ยเพื่อปิดเกมหมดแป้น
         score += (cand.placements?.length || 0) * 14;
@@ -2883,7 +2883,7 @@ const EXTRA_MARKS = [
   { char: '็', label: '\u200D็', pos: 'upper' },
   { char: '์', label: '\u200D์', pos: 'upper' }
 ];
-
+const EXTRA_MARK_CHARS_SET = new Set(EXTRA_MARKS.map((m) => m.char));
 const LOWER_MARKS = new Set(['ุ', 'ู']);
 const TONE_MARKS = new Set(['่', '้', '๊', '๋', '็', '์']);
 const VOWEL_TILE_CHARS = new Set(['า', 'ำ', 'เ', 'แ', 'ไ', 'ใ', 'โ', 'ะ']);
@@ -4124,6 +4124,9 @@ function evaluateCurrentPlacement() {
             reason: `กรุณาเลือกตัวอักษรสำหรับเบี้ย "${t.glyph}" ก่อนลงกระดาน`
           };
         }
+        if (t.blank && EXTRA_MARK_CHARS_SET.has(getTileEffectiveGlyph(t))) {
+          return { valid: false, reason: 'ตัวว่าง ? ใช้แทนสระบน-ล่าง/วรรณยุกต์/การันต์ไม่ได้' };
+        }
         if (t.replacedOldTile) {
           hasAnyLockedOnBoard = true;
           replacedTileCount += 1;
@@ -5098,10 +5101,10 @@ function evaluateAntiBingoTactics(evalRes, placements) {
       tags.push('ใช้ ? คุ้มค่า');
     } else if (placements.length <= 4 && evalRes.totalScore < 30) {
   const blankPen = Number(window.cachedAiPenaltyWeights?.lowScoreBlank) || 0;
-  tacticalBonus -= blankTilesUsed * (48 + blankPen);
+  tacticalBonus -= blankTilesUsed * (80 + blankPen);
 } else if (evalRes.totalScore < 30) {
   const blankPen = Number(window.cachedAiPenaltyWeights?.lowScoreBlank) || 0;
-  tacticalBonus -= blankTilesUsed * (36 + blankPen);
+  tacticalBonus -= blankTilesUsed * (60 + blankPen);
 }
   }
   if (frontVowelsUsed > 0 && evalRes.totalScore < 22 && bagLeft > 14) {
