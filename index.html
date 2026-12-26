@@ -95,7 +95,7 @@
     border-radius: 10px;
     padding: 4px 10px;
     align-items: center;
-    justify-content: center;
+    justify-content: space-between;
     gap: 8px;
     cursor: pointer;
     font-size: 0.84rem;
@@ -1069,8 +1069,9 @@
 <body>
 <div class="app-shell">
   <div class="top-header-wrap collapsed" id="topHeaderWrap">
-    <div class="collapsed-bar" id="collapsedBar" onclick="toggleHeaderCollapse(false)">
-      <span id="collapsedBarTitle">▼ กางเมนู • คำคมประถมศึกษา • ⏱️ 20:00</span>
+    <div class="collapsed-bar" id="collapsedBar">
+      <span id="collapsedBarTitle" onclick="toggleHeaderCollapse(false)" style="flex:1;text-align:center;">▼ กางเมนู • คำคมประถมศึกษา • ⏱️ 20:00</span>
+      <button type="button" class="mini-pill-btn" onclick="event.stopPropagation(); resetNewGame();" style="background:rgba(21,128,61,0.35);border-color:#86efac;color:#dcfce7;">🔄 เริ่มใหม่</button>
     </div>
     <div class="top-header">
       <div class="brand-title">🏆 คำคมประถมศึกษา</div>
