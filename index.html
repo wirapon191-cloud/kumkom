@@ -2055,6 +2055,60 @@ window.aiStrategyHub = {
     };
   }
 };
+  window.aiCouncil = {
+  // เลือกตาเดินที่ดีที่สุดจากตัวเลือก 8 อันดับแรก
+  decide(candidates, stateRef) {
+    if (!Array.isArray(candidates) || candidates.length === 0) return null;
+    const bagLeft = stateRef.bag.length;
+    const aiRack = stateRef.aiRack || [];
+    const scoreDiff = (stateRef.aiScore || 0) - (stateRef.humanScore || 0);
+
+    let best = candidates[0];
+    let bestFinal = -Infinity;
+
+    for (const cand of candidates) {
+      let score = Number(cand.tacticalScore ?? cand.score) || 0;
+
+      // 1) Planner AI: มองความสมดุลรางและช่วงท้ายเกม
+      const usedSet = new Set((cand.placements || []).map((p) => p.rackIdx));
+      let remainVowels = 0;
+      let remainConsonants = 0;
+      let usedBlank = false;
+      for (let i = 0; i < aiRack.length; i++) {
+        const t = aiRack[i];
+        if (!t) continue;
+        if (usedSet.has(i)) {
+          if (t.blank) usedBlank = true;
+          continue;
+        }
+        if (typeof VOWEL_TILE_CHARS !== 'undefined' && VOWEL_TILE_CHARS.has(t.glyph)) remainVowels++;
+        else remainConsonants++;
+      }
+      if (bagLeft > 12) {
+        if (remainVowels >= 1 && remainConsonants >= 2) score += 8; // รางสวยพร้อมต่อ
+        if (usedBlank && cand.score < 32) score -= 22; // หวง '?' ถ้าแต้มยังไม่ถึง
+      } else {
+        // ท้ายเกม: เร่งระบายเบี้ยเพื่อปิดเกมหมดแป้น
+        score += (cand.placements?.length || 0) * 14;
+      }
+
+      // 2) Critic AI: หักคะแนนตามความเสี่ยงโดนสวนกลับ (นำ threat ที่คำนวณไว้แล้วมาชั่งน้ำหนัก)
+      const threat = Number(cand._threat) || 0;
+      if (threat > 0) {
+        // ถ้ากำลังตามหลัง ยอมเสี่ยงได้มากขึ้นเล็กน้อย; ถ้านำอยู่ เล่นรัดกุมขึ้น
+        const riskFactor = scoreDiff > 20 ? 0.65 : scoreDiff < -20 ? 0.35 : 0.5;
+        score -= Math.round(threat * riskFactor);
+      }
+
+      // 3) Referee AI: ตัดสินผู้ชนะ
+      if (score > bestFinal) {
+        bestFinal = score;
+        best = cand;
+      }
+    }
+    return best;
+  }
+};
 window.saveMoveAndTacticToCloud = async function(payload) {
   const connected = await ensureCloudConnected();
   if (!connected || !cloudDb || !cloudUser) return;
@@ -6187,7 +6241,9 @@ async function executeAiTurn() {
       return;
     }
 
-    const chosen = moves[0];
+    const chosen = (window.aiCouncil && typeof window.aiCouncil.decide === 'function')
+      ? (window.aiCouncil.decide(topCandidates, state) || moves[0])
+      : moves[0];
     for (const p of chosen.placements) {
       const t = state.aiRack[p.rackIdx];
       if (t) {
