@@ -2397,7 +2397,7 @@ try {
 } catch (e) {}
 
 const baseRisk = scoreDiff > 20 ? 0.65 : scoreDiff < -20 ? 0.35 : 0.45;
-        window._critic5xFloorEnabled = true;
+        
 // คงน้ำหนักป้องกันช่องอันตรายสูงสุด (threat >= 45 หรือเปิด 5x) อย่างน้อย 0.45 เพื่อไม่ให้โดนสวนกลับหนัก
 const minRiskFloor = threat >= 45 ? 0.45 : 0.2;
 const riskFactor = Math.max(minRiskFloor, Math.min(0.8, baseRisk + aggroShift));
@@ -2706,6 +2706,7 @@ window.aiOpponentStyle = {
     return bonus;
   }
 };
+  window._critic5xFloorEnabled = true;
   // =========================================================================
 // Meta-AI: ผู้ตรวจสอบ สังเคราะห์ และเสนอแนะระบบ AI แบบ Dynamic (ตรวจได้ทุกตัว)
 // =========================================================================
