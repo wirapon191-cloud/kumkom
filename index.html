@@ -1118,11 +1118,20 @@ body.theme-christmas .side-panel {
     cursor: grab;
   }
 
-  .tile-piece.is-free-dragging {
+.tile-piece.is-free-dragging {
     cursor: grabbing;
-    z-index: 9999 !important;
-    box-shadow: 0 10px 20px rgba(0, 0, 0, 0.35) !important;
-    opacity: 0.95;
+    opacity: 0.35; /* ทำให้เบี้ยตัวเดิมในรางจางลงระหว่างลาก */
+  }
+
+  /* เบี้ยจำลองที่ลอยติดนิ้ว/เมาส์ตลอดเวลาที่ลาก */
+  .tile-drag-ghost {
+    position: fixed !important;
+    z-index: 99999 !important;
+    pointer-events: none !important;
+    margin: 0 !important;
+    box-shadow: 0 12px 24px rgba(0, 0, 0, 0.45) !important;
+    transform: translate(-50%, -50%) scale(1.08);
+    will-change: left, top;
   }
 
   /* ตัวเลขคะแนนมุมขวาล่างสีดำเข้มอ่านง่าย */
@@ -8363,6 +8372,66 @@ window.addEventListener('DOMContentLoaded', () => {
     try { initCloudBackend(); } catch (e) {}
   }, 50);
 });
+</script>
+  <script>
+  // ระบบลากเบี้ยให้ลอยติดนิ้ว/เมาส์แบบเรียลไทม์ (รองรับ iPhone/Android และ PC)
+  (function enableFreeDragTiles() {
+    let activeTile = null;
+    let ghostEl = null;
+
+    function moveGhost(clientX, clientY) {
+      if (!ghostEl) return;
+      ghostEl.style.left = `${clientX}px`;
+      ghostEl.style.top = `${clientY}px`;
+    }
+
+    document.addEventListener('pointerdown', (e) => {
+      const tile = e.target.closest('.tile-piece');
+      if (!tile) return;
+      // ไม่ให้ลากเบี้ยที่ถูกล็อกตายตัวบนกระดานแล้ว
+      if (tile.classList.contains('locked-tile')) return;
+
+      activeTile = tile;
+      const rect = tile.getBoundingClientRect();
+
+      // สร้างตัวเบี้ยจำลองลอยทับทุกอย่างเพื่อไม่ให้โดนขอบรางบัง
+      ghostEl = tile.cloneNode(true);
+      ghostEl.classList.add('tile-drag-ghost');
+      ghostEl.style.width = `${rect.width}px`;
+      ghostEl.style.height = `${rect.height}px`;
+      document.body.appendChild(ghostEl);
+
+      tile.classList.add('is-free-dragging');
+      moveGhost(e.clientX, e.clientY);
+
+      if (tile.setPointerCapture) {
+        try { tile.setPointerCapture(e.pointerId); } catch (_) {}
+      }
+    });
+
+    document.addEventListener('pointermove', (e) => {
+      if (!activeTile || !ghostEl) return;
+      moveGhost(e.clientX, e.clientY);
+    });
+
+    function stopDragging(e) {
+      if (!activeTile) return;
+      activeTile.classList.remove('is-free-dragging');
+
+      if (ghostEl && ghostEl.parentNode) {
+        ghostEl.parentNode.removeChild(ghostEl);
+      }
+      ghostEl = null;
+
+      if (activeTile.releasePointerCapture && e && e.pointerId != null) {
+        try { activeTile.releasePointerCapture(e.pointerId); } catch (_) {}
+      }
+      activeTile = null;
+    }
+
+    document.addEventListener('pointerup', stopDragging);
+    document.addEventListener('pointercancel', stopDragging);
+  })();
 </script>
 </body>
 </html>
