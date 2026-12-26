@@ -1769,6 +1769,7 @@ window.cachedAiPenaltyWeights = {
   exposed4x: 0,
   badReplace: 0,
   lowScoreBlank: 0,
+  passDeadlock: 0,
   gamesSinceDecay: 0
 };
 
@@ -1778,6 +1779,7 @@ function clampPenaltyWeights(cur) {
     exposed4x: Math.max(0, Math.min(30, Number(cur?.exposed4x) || 0)),
     badReplace: Math.max(0, Math.min(25, Number(cur?.badReplace) || 0)),
     lowScoreBlank: Math.max(0, Math.min(35, Number(cur?.lowScoreBlank) || 0)),
+    passDeadlock: Math.max(0, Math.min(30, Number(cur?.passDeadlock) || 0)),
     gamesSinceDecay: Math.max(0, Number(cur?.gamesSinceDecay) || 0)
   };
 }
@@ -2291,8 +2293,9 @@ window.aiStrategyHub = {
         if (remainVowels >= 1 && remainConsonants >= 2) score += 8; // รางสวยพร้อมต่อ
         if (usedBlank && cand.score < 32) score -= 45; // หวง '?' ถ้าแต้มยังไม่ถึง
       } else {
-        // ท้ายเกม: เร่งระบายเบี้ยเพื่อปิดเกมหมดแป้น
-        score += (cand.placements?.length || 0) * 14;
+        // ท้ายเกม: เร่งระบายเบี้ยเพื่อปิดเกมหมดแป้น (บวกน้ำหนักเพิ่มตามค่า passDeadlock ที่เรียนรู้มา)
+const deadlockBoost = Math.round((Number(window.cachedAiPenaltyWeights?.passDeadlock) || 0) * 0.6);
+score += (cand.placements?.length || 0) * (14 + deadlockBoost);
       }
 
       // 2) Critic AI: หักคะแนนตามความเสี่ยงโดนสวนกลับ (นำ threat ที่คำนวณไว้แล้วมาชั่งน้ำหนัก)
@@ -6649,6 +6652,7 @@ async function executeAiTurn() {
     const topCandidates = moves.slice(0, 8);
     for (const cand of topCandidates) {
       const threat = estimateOpponentBestCounterThreat(cand, () => state.gameOver || sessionToken !== state.aiSessionToken);
+      cand._threat = threat;
       if (threat >= 45) {
         if (typeof recordAiFailureCase === 'function') recordAiFailureCase('exposed_5x', { threat, words: cand.words });
 
