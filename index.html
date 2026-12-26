@@ -2416,6 +2416,11 @@ const riskFactor = Math.max(minRiskFloor, Math.min(0.8, baseRisk + aggroShift));
       if (window.aiPatternSnapshot && typeof window.aiPatternSnapshot.scoreCandidateRisk === 'function') {
         score += window.aiPatternSnapshot.scoreCandidateRisk(cand);
       }
+      // 2.7) Opponent Style AI: ปรับแผนแก้ทางตามสไตล์ผู้เล่น
+      if (window.aiOpponentStyle && typeof window.aiOpponentStyle.getCounterBonus === 'function') {
+        score += window.aiOpponentStyle.getCounterBonus(cand, stateRef);
+      }
+
       // 3) Referee AI: ตัดสินผู้ชนะ
       if (score > bestFinal) {
         bestFinal = score;
@@ -2603,6 +2608,101 @@ window.aiTileCounter = {
     }
 
     return { should: false, reason: 'โอกาสจั่วเบี้ยดีขึ้นยังไม่คุ้มเสีย 1 ตา' };
+  }
+};
+  // =========================================================================
+// Opponent Style AI: จับสไตล์ผู้เล่นแต่ละคนแล้วเลือกแผนแก้ทางอัตโนมัติ
+// =========================================================================
+window.aiOpponentStyle = {
+  lastProfile: null,
+
+  // วิเคราะห์สไตล์ผู้เล่นจากประวัติในเกมปัจจุบันและคลังออนไลน์
+  analyzePlayerStyle(stateRef = state) {
+    const history = Array.isArray(stateRef.history) ? stateRef.history : [];
+    const humanMoves = history.filter((h) => h && (h.player === 'ผู้เข้าแข่งขัน' || h.player === 'ผู้เล่น 1') && (Number(h.pts) || 0) > 0);
+
+    let bingoCount = 0;
+    let parallelCount = 0;
+    let shortSafeCount = 0;
+    let totalScore = 0;
+
+    for (const m of humanMoves) {
+      const w = String(m.words || '');
+      const pts = Number(m.pts) || 0;
+      totalScore += pts;
+      if (w.includes('BINGO')) bingoCount++;
+      if (w.includes(',')) parallelCount++;
+      if (!w.includes(',') && !w.includes('BINGO') && pts <= 20) shortSafeCount++;
+    }
+
+    // เสริมข้อมูลจาก cloudAiTactics ถ้าในเกมปัจจุบันยังเดินน้อยกว่า 3 ตา
+    if (humanMoves.length < 3 && Array.isArray(window.cloudAiTactics)) {
+      const recentCloud = window.cloudAiTactics
+        .filter((t) => t && (t.player === 'ผู้เข้าแข่งขัน' || t.player === 'ผู้เล่น 1'))
+        .slice(0, 20);
+      for (const t of recentCloud) {
+        const tags = Array.isArray(t.tactics) ? t.tactics : [];
+        if (tags.some((tg) => String(tg).includes('BINGO'))) bingoCount++;
+        if (tags.some((tg) => String(tg).includes('พาด'))) parallelCount++;
+        if ((Number(t.placedCount) || 0) <= 2 && (Number(t.score) || 0) <= 20) shortSafeCount++;
+      }
+    }
+
+    const sampleSize = Math.max(1, bingoCount + parallelCount + shortSafeCount);
+    let style = 'balanced';
+    let label = 'สายสมดุล';
+    let counterPlan = 'เล่นตามน้ำหนักปกติของ AI Council';
+
+    if (bingoCount >= 2 && bingoCount >= parallelCount) {
+      style = 'bingo';
+      label = 'สายบิงโก (คำยาว)';
+      counterPlan = 'ลดการเปิดช่องเชื่อมยาว และเร่งระบายเบี้ยเพื่อปิดทาง';
+    } else if (parallelCount >= 2 && parallelCount >= shortSafeCount) {
+      style = 'parallel';
+      label = 'สายพาดซ้อน';
+      counterPlan = 'เข้มงวดการป้องกันช่อง 5x/4x และหลีกเลี่ยงการทิ้งจุดเชื่อม';
+    } else if (shortSafeCount >= 3) {
+      style = 'defensive';
+      label = 'สายปิดกระดาน';
+      counterPlan = 'เน้นบุกสร้างคำยาวและพาดซ้อนเพื่อฉีกหนีคะแนน';
+    }
+
+    this.lastProfile = {
+      style,
+      label,
+      counterPlan,
+      counts: { bingoCount, parallelCount, shortSafeCount },
+      avgHumanScore: humanMoves.length > 0 ? Math.round(totalScore / humanMoves.length) : 0,
+      confidence: Math.min(100, Math.round((sampleSize / 8) * 100))
+    };
+    return this.lastProfile;
+  },
+
+  // ปรับคะแนนตาเดินของ AI เพื่อแก้ทางสไตล์ผู้เล่นโดยตรง
+  getCounterBonus(cand, stateRef = state) {
+    const profile = this.analyzePlayerStyle(stateRef);
+    if (!cand) return 0;
+
+    const threat = Number(cand._threat) || 0;
+    const len = (cand.placements || []).length;
+    const isParallel = String(cand.words || '').includes(',');
+    let bonus = 0;
+
+    if (profile.style === 'bingo') {
+      // แก้ทางสายบิงโก: ลดความเสี่ยงโดนสวนคำยาว และให้รางวัลการลงปิดพื้นที่
+      if (threat >= 35) bonus -= 18;
+      if (len <= 3) bonus += 6;
+    } else if (profile.style === 'parallel') {
+      // แก้ทางสายพาดซ้อน: คุมช่องอันตรายเข้มขึ้น และชิงจังหวะพาดซ้อนเอง
+      if (threat >= 30) bonus -= 22;
+      if (isParallel) bonus += 12;
+    } else if (profile.style === 'defensive') {
+      // แก้ทางสายปิดกระดาน: กล้าเปิดเกมทำแต้มใหญ่
+      if (len >= 4) bonus += 12;
+      if (isParallel) bonus += 14;
+    }
+
+    return bonus;
   }
 };
   // =========================================================================
