@@ -2260,6 +2260,83 @@ window.aiStrategyHub = {
     };
   }
 };
+  // ============================================================
+// AI 3 บทบาทเสริม: Endgame Exact • Rack Leave • Opening & Tempo
+// ============================================================
+const AI_RACK_LEAVE_BONUS = {
+  'า': 5, 'ก': 4, 'น': 4, 'ร': 4, 'ม': 4, 'เ': 5,
+  'ง': 3, 'ด': 3, 'บ': 3, 'ว': 3, 'ย': 3, 'ล': 3, 'อ': 3,
+  'แ': 2, 'ไ': 2, 'ใ': 2, 'โ': 2, 'ะ': 2, 'ำ': 2
+};
+
+// 1) Rack Leave Evaluator AI: ประเมินทรงรางที่เหลือหลังลงเบี้ย
+function evaluateAiRackLeave(aiRack, placements) {
+  const usedSet = new Set((placements || []).map((p) => p.rackIdx));
+  let leaveScore = 0;
+  let heavyCount = 0;
+  const seenGlyphs = new Map();
+
+  for (let i = 0; i < aiRack.length; i++) {
+    const t = aiRack[i];
+    if (!t || usedSet.has(i)) continue;
+    if (t.blank) {
+      leaveScore += 18; // หวง '?' ไว้ทำบิงโก/พาดซ้อน
+      continue;
+    }
+    const g = String(t.glyph || '');
+    leaveScore += AI_RACK_LEAVE_BONUS[g] || 0;
+    if (Number(t.pts) >= 6) heavyCount += 1;
+    seenGlyphs.set(g, (seenGlyphs.get(g) || 0) + 1);
+  }
+
+  // หักคะแนนถ้าเหลือตัวซ้ำเยอะ (โอกาสต่อคำลดลง)
+  for (const cnt of seenGlyphs.values()) {
+    if (cnt >= 2) leaveScore -= (cnt - 1) * 7;
+  }
+  // หักคะแนนถ้าเหลือเบี้ยหนัก (6-8 แต้ม) ค้างมือคู่กัน
+  if (heavyCount >= 2) leaveScore -= (heavyCount - 1) * 14;
+
+  return leaveScore;
+}
+
+// 2) Opening & Tempo AI: คุมจังหวะปิดกระดานตอนนำ / เปิดกระดานตอนตาม
+function evaluateOpeningAndTempo(cand, scoreDiff, bagLeft) {
+  let tempoBonus = 0;
+  const len = (cand.placements || []).length;
+  const threat = Number(cand._threat) || 0;
+
+  if (bagLeft > 12) {
+    if (scoreDiff >= 40) {
+      // นำเยอะ: เล่น "ปิดกระดาน" เน้นคำสั้น ปลอดภัย ตัดทางสวนกลับ
+      if (len <= 3) tempoBonus += 10;
+      if (threat >= 25) tempoBonus -= 18;
+    } else if (scoreDiff <= -40) {
+      // ตามเยอะ: เล่น "เปิดกระดาน" ยอมเสี่ยงเพื่อลุ้นคำยาว / พาดซ้อนแต้มใหญ่
+      if (len >= 4) tempoBonus += 14;
+      if (String(cand.words || '').includes(',')) tempoBonus += 12;
+    }
+  }
+  return tempoBonus;
+}
+
+// 3) Endgame Minimax / Exact AI: ปิดเกมหมดแป้นและกันคู่แข่งปิดเกมตอนถุงหมด (bagLeft === 0)
+function evaluateEndgameExact(cand, aiRack, bagLeft) {
+  if (bagLeft !== 0) return 0;
+  const aiRemaining = aiRack.filter(Boolean).length;
+  const placedCount = (cand.placements || []).length;
+  const leftAfter = aiRemaining - placedCount;
+
+  // ลงหมดแป้นได้ทันที = โบนัสสูงสุด (ปิดเกมรับแต้มเบี้ยคู่แข่ง x2)
+  if (leftAfter <= 0) return 220;
+
+  // ถ้าลงไม่หมด ให้เน้นระบายเบี้ยแต้มสูงออกให้เร็วที่สุด เพื่อลดความเสียหายหากคู่แข่งปิดเกมก่อน
+  let ptsDumped = 0;
+  for (const p of (cand.placements || [])) {
+    const t = aiRack[p.rackIdx];
+    if (t) ptsDumped += Number(t.pts) || 0;
+  }
+  return (placedCount * 16) + Math.round(ptsDumped * 2.5);
+}
   window.aiCouncil = {
   // เลือกตาเดินที่ดีที่สุดจากตัวเลือก 8 อันดับแรก
   decide(candidates, stateRef) {
@@ -2321,6 +2398,16 @@ try {
 const baseRisk = scoreDiff > 20 ? 0.65 : scoreDiff < -20 ? 0.35 : 0.5;
 const riskFactor = Math.max(0.2, Math.min(0.8, baseRisk + aggroShift));
         score -= Math.round(threat * riskFactor);
+      }
+// 2.5) AI 3 บทบาทเสริม: Rack Leave + Opening/Tempo + Endgame Exact
+      if (typeof evaluateAiRackLeave === 'function' && bagLeft > 6) {
+        score += evaluateAiRackLeave(aiRack, cand.placements);
+      }
+      if (typeof evaluateOpeningAndTempo === 'function') {
+        score += evaluateOpeningAndTempo(cand, scoreDiff, bagLeft);
+      }
+      if (typeof evaluateEndgameExact === 'function' && bagLeft === 0) {
+        score += evaluateEndgameExact(cand, aiRack, bagLeft);
       }
 
       // 3) Referee AI: ตัดสินผู้ชนะ
