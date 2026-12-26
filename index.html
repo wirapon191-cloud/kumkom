@@ -1081,21 +1081,15 @@ body.theme-christmas .side-panel {
   border-color: rgba(252, 211, 77, 0.55);
 }
 
-/* เบี้ยคริสต์มาส: ขอบลายลูกกวาดขาว-แดง + พื้นหลังขาว-แดง + ตัวหนังสือดำคมชัด (ใช้ได้ทุกเครื่อง) */
+/* เบี้ยคริสต์มาส: พื้นหลังสว่างอ่านง่าย 100% + ตัวหนังสือสีดำคมชัด */
 body.theme-christmas .tile-piece {
-  background: linear-gradient(180deg, #fef2f2 0%, #fca5a5 48%, #dc2626 100%) !important;
-  border: 3px solid transparent !important;
-  border-image: repeating-linear-gradient(
-    -45deg,
-    #dc2626,
-    #dc2626 4px,
-    #ffffff 4px,
-    #ffffff 8px
-  ) 1 !important;
+  background: linear-gradient(180deg, #fffdf5 0%, #fee2e2 100%) !important;
+  border: 2.5px solid #dc2626 !important;
+  border-radius: 8px;
   color: #000000 !important;
   font-size: 1.45rem;
   font-weight: 800;
-  box-shadow: inset 0 0 0 1px #fde047, 0 2px 4px rgba(0, 0, 0, 0.35);
+  box-shadow: inset 0 0 0 1.5px #ffffff, 0 0 0 1px #fde047, 0 2px 4px rgba(0, 0, 0, 0.35) !important;
 }
 /* ถ้าอยากให้ตัวเลขคะแนนมุมขวาล่างเป็นสีดำเข้มอ่านง่ายด้วย */
 body.theme-christmas .tile-piece .tile-score,
