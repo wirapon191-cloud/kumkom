@@ -2166,7 +2166,8 @@ window.saveMoveAndTacticToCloud = async function(payload) {
         hasReplacement: Boolean(payload.hasReplacement),
         wordCountFormed: wordsArr.length,
         tactics,
-        note: String(payload.note || '')
+        note: String(payload.note || ''),
+        boardSnapshot: payload.boardSnapshot || null
       });
     }if (window.aiStrategyHub && typeof window.aiStrategyHub.recordMove === 'function') {
   window.aiStrategyHub.recordMove(tactics, totalScore);
@@ -2256,6 +2257,24 @@ window.saveCompletedMatchToCloud = async function() {
     });
   } catch (e) {}
 };
+  window.captureMiniBoardSnapshot = function() {
+  const oldTiles = [];
+  const newTiles = [];
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const t = state.board[r][c];
+      if (!t) continue;
+      const ch = getTileEffectiveGlyph(t);
+      if (t.locked) {
+        oldTiles.push(`${r},${c},${ch}`);
+      } else {
+        newTiles.push(`${r},${c},${ch}`);
+      }
+    }
+  }
+  return { oldTiles, newTiles };
+};
+
 window.openCloudTacticDetail = function(idx) {
   const list = Array.isArray(window.cloudAiTactics) ? window.cloudAiTactics : [];
   const t = list[idx];
@@ -2271,6 +2290,51 @@ window.openCloudTacticDetail = function(idx) {
     ? t.tactics.map((tg) => `<span style="display:inline-block;background:rgba(56,189,248,0.18);border:1px solid rgba(125,211,252,0.5);color:#7dd3fc;border-radius:999px;padding:2px 8px;font-size:0.74rem;font-weight:700;margin:2px 3px 2px 0;">${tg}</span>`).join('')
     : '<span style="color:#a6c4b6;">ลงคำปกติ</span>';
 
+  let miniBoardHtml = '';
+  const snap = t.boardSnapshot;
+  if (snap && (Array.isArray(snap.oldTiles) || Array.isArray(snap.newTiles))) {
+    const oldMap = new Map();
+    const newMap = new Map();
+    (snap.oldTiles || []).forEach((s) => {
+      const parts = String(s).split(',');
+      if (parts.length >= 3) oldMap.set(`${parts[0]},${parts[1]}`, parts.slice(2).join(','));
+    });
+    (snap.newTiles || []).forEach((s) => {
+      const parts = String(s).split(',');
+      if (parts.length >= 3) newMap.set(`${parts[0]},${parts[1]}`, parts.slice(2).join(','));
+    });
+
+    let cells = '';
+    for (let r = 0; r < 9; r++) {
+      for (let c = 0; c < 15; c++) {
+        const key = `${r},${c}`;
+        const nCh = newMap.get(key);
+        const oCh = oldMap.get(key);
+        if (nCh) {
+          cells += `<div style="aspect-ratio:1/1;background:#22c55e;border:1px solid #86efac;border-radius:2px;color:#052e16;font-size:0.56rem;font-weight:900;display:flex;align-items:center;justify-content:center;line-height:1;">${nCh}</div>`;
+        } else if (oCh) {
+          cells += `<div style="aspect-ratio:1/1;background:#fde047;border:1px solid #a16207;border-radius:2px;color:#1c1917;font-size:0.56rem;font-weight:800;display:flex;align-items:center;justify-content:center;line-height:1;">${oCh}</div>`;
+        } else {
+          const isCenter = (r === 4 && c === 7);
+          cells += `<div style="aspect-ratio:1/1;background:${isCenter ? '#fef3c7' : 'rgba(255,255,255,0.12)'};border:1px solid rgba(255,255,255,0.15);border-radius:2px;"></div>`;
+        }
+      }
+    }
+
+    miniBoardHtml = `
+      <div style="margin-top:8px;padding:6px;background:rgba(0,0,0,0.45);border:1px solid rgba(244,178,67,0.4);border-radius:8px;">
+        <div style="font-size:0.72rem;color:#fde68a;font-weight:800;margin-bottom:4px;display:flex;justify-content:space-between;">
+          <span>🗺️ ภาพกระดานตอนลงคำ</span>
+          <span><span style="color:#fde047;">■</span> คำเก่า &nbsp; <span style="color:#86efac;">■</span> คำใหม่</span>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(15,minmax(0,1fr));gap:1px;">
+          ${cells}
+        </div>
+      </div>
+    `;
+  } else {
+    miniBoardHtml = `<div style="margin-top:8px;font-size:0.72rem;color:#94a3b8;text-align:center;">(รายการเก่านี้ยังไม่มีภาพกระดาน — รายการใหม่หลังจากอัปเดตจะแสดงกระดานอัตโนมัติ)</div>`;
+  }
   titleEl.textContent = `🧠 รายละเอียดเทคนิคการลง (${t.player || 'ผู้เล่น'})`;
   bodyEl.innerHTML = `
     <div style="background:rgba(0,0,0,0.34);border:1px solid rgba(250,204,21,0.35);border-radius:10px;padding:10px;line-height:1.7;">
@@ -2282,7 +2346,7 @@ window.openCloudTacticDetail = function(idx) {
       <div><b>🎉 โบนัส BINGO:</b> ${t.bingoBonus ? `+${t.bingoBonus} แต้ม` : 'ไม่มี'}</div>
       <div><b>♻️ แทนที่เบี้ยเก่า:</b> ${t.hasReplacement ? '✅ มีการแทนที่' : '❌ ไม่มีการแทนที่'}</div>
       <div style="margin-top:6px;"><b>🏷️ เทคนิคที่ใช้:</b><div style="margin-top:4px;">${tacticsTags}</div></div>
-      ${t.note ? `<div style="margin-top:6px;"><b>📌 หมายเหตุ:</b> <span style="color:#cbd5e1;">${t.note}</span></div>` : ''}
+      ${miniBoardHtml}${t.note ? `<div style="margin-top:6px;"><b>📌 หมายเหตุ:</b> <span style="color:#cbd5e1;">${t.note}</span></div>` : ''}
       <div style="margin-top:8px;padding-top:6px;border-top:1px dashed rgba(255,255,255,0.15);font-size:0.74rem;color:#a6c4b6;">
         🕒 บันทึกเมื่อ: ${t.dateStr || '-'} ${t.id ? `• ID: <code>${t.id}</code>` : ''}
       </div>
@@ -6335,7 +6399,8 @@ async function executeAiTurn() {
         bingoBonus: evalRes.bingoBonus,
         hasReplacement: Boolean(evalRes.hasReplacement),
         tactics: Array.isArray(chosen.tacticTags) ? chosen.tacticTags : [],
-        note: Array.isArray(chosen.tacticTags) ? chosen.tacticTags.join(', ') : ''
+        note: Array.isArray(chosen.tacticTags) ? chosen.tacticTags.join(', ') : '',
+        boardSnapshot: typeof window.captureMiniBoardSnapshot === 'function' ? window.captureMiniBoardSnapshot() : null
       });
     }
 
