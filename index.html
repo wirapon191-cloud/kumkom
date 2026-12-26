@@ -6173,6 +6173,7 @@ async function toggleSolverPanel() {
   const moves = allMoves.filter(
     (m) => !m.words.split(',').some((w) => HIDDEN_PUBLIC_SUGGESTION_WORDS.has(w.trim()))
   );
+  moves.sort((a, b) => (b.score || 0) - (a.score || 0));
   summaryEl.textContent = `พบคำที่เป็นไปได้ ${moves.length} รูปแบบจากเบี้ยในราง (รวมสระบน-ล่าง/วรรณยุกต์ และพาดหลายคำ)`;
   tbody.innerHTML = moves
     .map(
