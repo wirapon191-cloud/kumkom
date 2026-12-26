@@ -2264,12 +2264,14 @@ window.saveCompletedMatchToCloud = async function() {
     // AI คัดกรอง: ไม่บันทึกแมตช์ 0:0 หรือคะแนนไม่ถึง 200 ขึ้นคลาวด์
     if (Math.max(hScore, aScore) < 200) return;
     const now = Date.now();
-    const historyCompact = (state.history || []).slice(0, 60).map((h) => ({
+      const historyCompact = (state.history || []).slice(0, 60).map((h) => ({
       turn: h.turn || 0,
       player: String(h.player || ''),
       words: String(h.words || ''),
       pts: Number(h.pts) || 0,
-      total: Number(h.total) || 0
+      total: Number(h.total) || 0,
+      detailHtml: String(h.detailHtml || ''),
+      boardSnapshot: h.boardSnapshot || null
     }));
     const colRef = collection(cloudDb, 'artifacts', cloudAppId, 'public', 'data', 'matches');
     await addDoc(colRef, {
@@ -2388,6 +2390,79 @@ window.openCloudTacticDetail = function(idx) {
   `;
   modal.classList.add('open');
 };
+  window.openCloudTurnDetail = function(turnIdx) {
+  const list = Array.isArray(window._lastCloudTurnItems) ? window._lastCloudTurnItems : [];
+  const item = list[turnIdx];
+  if (!item) return;
+
+  const modal = document.getElementById('historyDetailModal');
+  const titleEl = document.getElementById('historyDetailTitle');
+  const bodyEl = document.getElementById('historyDetailBody');
+  if (!modal || !titleEl || !bodyEl) return;
+
+  // ให้ลอยอยู่เหนือหน้าต่าง allHistoryModal (z-index 270)
+  modal.style.zIndex = '280';
+
+  let miniBoardHtml = '';
+  const snap = item.boardSnapshot;
+  if (snap && (Array.isArray(snap.oldTiles) || Array.isArray(snap.newTiles))) {
+    const oldMap = new Map();
+    const newMap = new Map();
+    (snap.oldTiles || []).forEach((s) => {
+      const parts = String(s).split(',');
+      if (parts.length >= 3) oldMap.set(`${parts[0]},${parts[1]}`, parts.slice(2).join(','));
+    });
+    (snap.newTiles || []).forEach((s) => {
+      const parts = String(s).split(',');
+      if (parts.length >= 3) newMap.set(`${parts[0]},${parts[1]}`, parts.slice(2).join(','));
+    });
+
+    let cells = '';
+    for (let r = 0; r < 9; r++) {
+      for (let c = 0; c < 15; c++) {
+        const key = `${r},${c}`;
+        const nCh = newMap.get(key);
+        const oCh = oldMap.get(key);
+        if (nCh) {
+          cells += `<div style="aspect-ratio:1/1;background:#22c55e;border:1px solid #86efac;border-radius:2px;color:#052e16;font-size:0.56rem;font-weight:900;display:flex;align-items:center;justify-content:center;line-height:1;">${nCh}</div>`;
+        } else if (oCh) {
+          cells += `<div style="aspect-ratio:1/1;background:#fde047;border:1px solid #a16207;border-radius:2px;color:#1c1917;font-size:0.56rem;font-weight:800;display:flex;align-items:center;justify-content:center;line-height:1;">${oCh}</div>`;
+        } else {
+          const isCenter = (r === 4 && c === 7);
+          cells += `<div style="aspect-ratio:1/1;background:${isCenter ? '#fef3c7' : 'rgba(255,255,255,0.12)'};border:1px solid rgba(255,255,255,0.15);border-radius:2px;"></div>`;
+        }
+      }
+    }
+
+    miniBoardHtml = `
+      <div style="margin-top:8px;padding:6px;background:rgba(0,0,0,0.45);border:1px solid rgba(244,178,67,0.4);border-radius:8px;">
+        <div style="font-size:0.72rem;color:#fde68a;font-weight:800;margin-bottom:4px;display:flex;justify-content:space-between;">
+          <span>🗺️ ภาพกระดานตอนลงคำ</span>
+          <span><span style="color:#fde047;">■</span> คำเก่า &nbsp; <span style="color:#86efac;">■</span> คำใหม่</span>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(15,minmax(0,1fr));gap:1px;">
+          ${cells}
+        </div>
+      </div>
+    `;
+  } else {
+    miniBoardHtml = `<div style="margin-top:8px;font-size:0.72rem;color:#94a3b8;text-align:center;">(แมตช์เก่าที่บันทึกไว้ก่อนอัปเดตจะยังไม่มีภาพกระดานจิ๋ว — แมตช์ใหม่หลังจากนี้จะแสดงครบทุกตา)</div>`;
+  }
+
+  const ptsNum = Number(item.pts) || 0;
+  titleEl.textContent = `🧮 รายละเอียดตาที่ ${item.turn} (${item.player || '-'})`;
+  bodyEl.innerHTML = `
+    <div style="background:rgba(0,0,0,0.34);border:1px solid rgba(250,204,21,0.35);border-radius:10px;padding:10px;line-height:1.65;">
+      ${item.detailHtml || `
+        <div><b>คำศัพท์ที่เกิด:</b> <span style="color:#86efac;font-weight:800;">${item.words || '-'}</span></div>
+        <div><b>คะแนนที่ได้:</b> <span style="color:#fde047;font-weight:900;">${ptsNum >= 0 ? '+' + ptsNum : ptsNum} แต้ม</span></div>
+        <div><b>คะแนนสะสมรวม:</b> ${item.total || 0} แต้ม</div>
+      `}
+      ${miniBoardHtml}
+    </div>
+  `;
+  modal.classList.add('open');
+};
   window.openCloudMatchFullHistory = function(idx) {
   const list = Array.isArray(window._lastCloudMatchesView) ? window._lastCloudMatchesView : [];
   const m = list[idx];
@@ -2403,6 +2478,7 @@ window.openCloudTacticDetail = function(idx) {
   const rawHistory = Array.isArray(m.historyCompact) ? [...m.historyCompact] : [];
   // เรียงจากตาที่ 1 ไปจนถึงตาสุดท้าย
   rawHistory.sort((a, b) => (Number(a.turn) || 0) - (Number(b.turn) || 0));
+    window._lastCloudTurnItems = rawHistory;
 
   const p1Short = m.mode === 'mp' ? 'ผู้เล่น 1' : 'ผู้เล่น';
   const p2Short = m.mode === 'mp' ? 'ผู้เล่น 2' : 'AI';
@@ -2419,7 +2495,7 @@ window.openCloudTacticDetail = function(idx) {
 
   bodyEl.innerHTML = `
     <div class="all-history-grid ${useFourCols ? 'cols-4' : ''}" id="allHistoryGrid">
-      ${rawHistory.map((item) => {
+      ${rawHistory.map((item, turnIdx) => {
         const isHuman = item.player === 'ผู้เข้าแข่งขัน' || item.player === 'ผู้เล่น 1';
         const isAi = item.player === 'AI' || item.player === 'ผู้เล่น 2';
         const shortPlayer = item.player === 'ผู้เข้าแข่งขัน' ? 'ผู้เล่น' : (item.player || '-');
@@ -2428,7 +2504,7 @@ window.openCloudTacticDetail = function(idx) {
         const ptsText = ptsNum >= 0 ? `+${ptsNum}` : `${ptsNum}`;
         const cleanWords = String(item.words || '').replace(/\s*\[[^\]]*\]/g, '').trim();
         return `
-          <div class="all-history-item ${isCompactMany ? 'compact-many' : ''}">
+          <div onclick="window.openCloudTurnDetail(${turnIdx})" class="all-history-item ${isCompactMany ? 'compact-many' : ''}" style="cursor:pointer;" title="กดเพื่อดูรายละเอียดและภาพกระดาน">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:3px;margin-bottom:1px;padding-bottom:1px;border-bottom:1px dashed rgba(255,255,255,0.14);">
               <div style="font-weight:800;color:${badgeColor};">${item.turn}. ${shortPlayer}</div>
               <div style="font-weight:800;color:${ptsNum < 0 ? '#fca5a5' : '#fde047'};">${ptsText} (${item.total || 0})</div>
@@ -4822,7 +4898,13 @@ function confirmMove() {
       <div><b>คำศัพท์ที่เกิด:</b> ${allWordNames}</div>
       <div><b>รายละเอียดคะแนนรายคำ:</b><br>${detailLines}</div>
       <div style="margin-top:6px;"><b>รวมตาที่ ${state.turnCount}:</b> +${evalRes.totalScore} แต้ม (คะแนนสะสมรวม ${updatedScore} แต้ม)</div>
-    `
+    `,
+    detailHtml: `
+      <div><b>คำศัพท์ที่เกิด:</b> ${allWordNames}</div>
+      <div><b>รายละเอียดคะแนนรายคำ:</b><br>${detailLines}</div>
+      <div style="margin-top:6px;"><b>รวมตาที่ ${state.turnCount}:</b> +${evalRes.totalScore} แต้ม (คะแนนสะสมรวม ${updatedScore} แต้ม)</div>
+    `,
+    boardSnapshot: typeof window.captureMiniBoardSnapshot === 'function' ? window.captureMiniBoardSnapshot() : null
   });
   state.turnCount += 1;
   refillRack(getActiveLocalRack());
@@ -5056,6 +5138,7 @@ function confirmPassOnly() {
       <div><b>การกระทำ:</b> ผ่านตาโดยไม่เปลี่ยนเบี้ย</div>
       <div><b>คะแนนที่ได้ในตานี้:</b> +0 แต้ม (คะแนนสะสมรวม ${currentScore} แต้ม)</div>
     `
+    
   });
   state.turnCount += 1;
   if (checkAndHandleGameEnd()) {
@@ -6555,7 +6638,8 @@ async function executeAiTurn() {
         <div><b>คำศัพท์ที่เกิด:</b> ${chosen.words}${tacticSuffix}</div>
         <div><b>รายละเอียดคะแนนรายคำ:</b><br>${detailLines}</div>
         <div style="margin-top:6px;"><b>รวมตาที่ ${state.turnCount}:</b> +${chosen.score} แต้ม (คะแนนสะสมรวม ${state.aiScore} แต้ม)</div>
-      `
+      `,
+      boardSnapshot: typeof window.captureMiniBoardSnapshot === 'function' ? window.captureMiniBoardSnapshot() : null
     });
     state.turnCount += 1;
     refillRack(state.aiRack);
