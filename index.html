@@ -7545,6 +7545,9 @@ function restoreMatchSessionFromStorage() {
     state.history = Array.isArray(d.history) ? d.history : [];
     state.gameOver = false;
     state.isAiThinking = false;
+    if (!Array.isArray(state.rack) || state.rack.every((x) => !x)) {
+      return false;
+    }
     return true;
   } catch (e) {
     return false;
@@ -8046,7 +8049,8 @@ window.addEventListener('DOMContentLoaded', () => {
       startGameClock();
     }
   } catch (e) { initGameState(); }
-  try { renderAll(); } catch (e) {}
+  
+  try { renderAll(); } catch (e) {}setTimeout(() => { try { renderRack(); } catch (e) {} }, 250);
   setTimeout(() => {
     try { loadDictionaryFromClientDevice(); } catch (e) {}
     try { initCloudBackend(); } catch (e) {}
