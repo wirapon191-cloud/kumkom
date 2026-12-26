@@ -7367,6 +7367,8 @@ function toggleChristmasTheme() {
   const next = !document.body.classList.contains('theme-christmas');
   applyChristmasTheme(next, true);
 }
+window.applyChristmasTheme = applyChristmasTheme;
+window.toggleChristmasTheme = toggleChristmasTheme;
 
 function toggleHeaderCollapse(forceState) {
   const wrap = document.getElementById('topHeaderWrap');
