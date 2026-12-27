@@ -3094,7 +3094,7 @@ window.fetchCloudMatchesHistory = async function() {
       const hScore = Number(m.humanScore) || 0;
       const aScore = Number(m.aiScore) || 0;
       // AI คัดกรองแมตช์ 0:0 หรือไม่มีฝ่ายใดถึง 200 แต้มออก
-      if (hScore === 0 && aScore === 0) return;
+      if (Math.max(hScore, aScore) < 200) return;
       list.push(m);
     });
     list.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
@@ -3116,7 +3116,7 @@ window.saveCompletedMatchToCloud = async function() {
     const hScore = Number(state.humanScore) || 0;
     const aScore = Number(state.aiScore) || 0;
     // AI คัดกรอง: ไม่บันทึกแมตช์ 0:0 หรือคะแนนไม่ถึง 200 ขึ้นคลาวด์
-    if (hScore === 0 && aScore === 0) { state.matchSavedToCloud = false; return; }
+    if (Math.max(hScore, aScore) < 200) { state.matchSavedToCloud = false; return; }
     const now = Date.now();
       const historyCompact = (state.history || []).slice(0, 60).map((h) => ({
       turn: h.turn || 0,
