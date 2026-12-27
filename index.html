@@ -3004,25 +3004,80 @@ if (suggestedNewAiTypes.length === 0) {
     return jsonText;
   },
 // ระบบแชตถาม-ตอบกับ AI Advisor จากข้อมูลจริงทั้งหมดในโปรแกรม
-  answerQuestion(rawQuestion) {
+answerQuestion(rawQuestion) {
     const q = String(rawQuestion || '').trim().toLowerCase();
     if (!q) {
-      return 'พิมพ์คำถามได้เลยครับ เช่น "สรุปสถิติ", "เบี้ยในถุง", "สไตล์ฉัน", "น้ำหนัก AI", "จุดร้อน", "พจนานุกรม", "คำแนะนำ", "มี AI กี่ตัว"';
+      return 'พิมพ์คำถามได้เลยครับ เช่น "แมตช์ล่าสุด", "เทคนิคล่าสุด", "คำล่าสุด", "เกมนี้เป็นยังไง", "รางเบี้ยฉัน", "เบี้ยในถุง", "สไตล์ฉัน", "น้ำหนัก AI", "จุดร้อน", "พจนานุกรม"';
     }
 
     const report = this.runFullAudit();
     const lines = [];
+    const matches = (typeof cloudMatchesCache !== 'undefined' && Array.isArray(cloudMatchesCache)) ? cloudMatchesCache : [];
+    const tactics = Array.isArray(window.cloudAiTactics) ? window.cloudAiTactics : [];
+    const allWords = Array.isArray(window.cloudAllWords) ? window.cloudAllWords : [];
 
-    // 1) สถิติ / ชนะ / แพ้ / คะแนนเฉลี่ย
-    if (/(สถิติ|ชนะ|แพ้|เสมอ|win|rate|คะแนน|แมตช์|เกม)/.test(q)) {
+    // 1) แมตช์ล่าสุด / รายการแข่งล่าสุด / ใครชนะล่าสุด
+    if (/(ล่าสุด|แข่ง|รายการ|ประวัติ|ใครชนะ|แมตช์|ผล|เมื่อกี้)/.test(q) && matches.length > 0) {
+      const top = matches.slice(0, 5);
+      lines.push(`🏆 **รายการแข่งขันล่าสุด (${top.length}/${matches.length} แมตช์):**`);
+      top.forEach((m, i) => {
+        const modeTag = m.mode === 'mp' ? '2 คน' : 'แข่ง AI';
+        const p1 = m.mode === 'mp' ? 'ผู้เล่น 1' : 'ผู้เล่น';
+        const p2 = m.mode === 'mp' ? 'ผู้เล่น 2' : 'AI';
+        const win = m.winnerText ? ` • ${m.winnerText}` : ((Number(m.aiScore) > Number(m.humanScore)) ? ` • ${p2} ชนะ` : (Number(m.humanScore) > Number(m.aiScore)) ? ` • ${p1} ชนะ` : ' • เสมอ');
+        lines.push(`${i + 1}. **${p1} ${m.humanScore || 0} : ${m.aiScore || 0} ${p2}** (${modeTag}, ${m.turnsCount || 0} ตา)${win}`);
+        if (m.dateStr) lines.push(`   🕒 ${m.dateStr}`);
+      });
+    }
+
+    // 2) เกมที่กำลังเล่นอยู่ตอนนี้ / ตาปัจจุบัน
+    if (/(ตอนนี้|เกมนี้|ตาที่|กำลังเล่น|กระดานนี้|ปัจจุบัน)/.test(q) && typeof state !== 'undefined') {
+      const p1 = state.mp && state.mp.active ? 'ผู้เล่น 1' : 'ผู้เล่น';
+      const p2 = state.mp && state.mp.active ? 'ผู้เล่น 2' : 'AI';
+      lines.push(
+        `🎮 **สถานะเกมปัจจุบัน:** ตาที่ ${state.turnCount || 1} | ${p1} **${state.humanScore || 0}** : **${state.aiScore || 0}** ${p2} | ถุงเหลือ **${(state.bag || []).length}** ตัว`,
+        `• ตาถัดไป: ${state.turn === 'human' ? p1 : p2} | ผ่าน: ${p1} ${state.humanPasses || 0}/3, ${p2} ${state.aiPasses || 0}/3`
+      );
+      if (Array.isArray(state.history) && state.history.length > 0) {
+        const lastH = state.history[0];
+        lines.push(`• ตาล่าสุดในเกมนี้: **${lastH.player}** ลง "${lastH.words}" (${lastH.pts >= 0 ? '+' + lastH.pts : lastH.pts} แต้ม)`);
+      }
+    }
+
+    // 3) เทคนิคการลงล่าสุด (global_ai_tactics)
+    if (/(เทคนิค|tactic|พาดซ้อน|บิงโก|bingo|แทนที่|ช็อต|คอมโบ)/.test(q) && tactics.length > 0) {
+      lines.push(`⚡ **เทคนิคการลงล่าสุด (${Math.min(5, tactics.length)}/${tactics.length} รายการ):**`);
+      tactics.slice(0, 5).forEach((t, i) => {
+        const tagStr = Array.isArray(t.tactics) && t.tactics.length ? t.tactics.join(', ') : 'ลงคำปกติ';
+        lines.push(`${i + 1}. **${t.player || '-'}**: "${t.words || '-'}" (+${t.score || 0}) • [${tagStr}]`);
+      });
+    }
+
+    // 4) คำศัพท์ที่กดยืนยันล่าสุด (global_all_words)
+    if (/(คำล่าสุด|คำที่ลง|คำยืนยัน|คำศัพท์ล่าสุด|global_all_words|ลงคำอะไร)/.test(q) && allWords.length > 0) {
+      lines.push(`📝 **คำศัพท์ที่กดยืนยันล่าสุด (${Math.min(8, allWords.length)}/${allWords.length} คำ):**`);
+      allWords.slice(0, 8).forEach((w) => {
+        lines.push(`• **${w.word}** (+${w.wordScore || w.totalTurnScore || 0}) โดย ${w.player || 'ผู้เล่น'}`);
+      });
+    }
+
+    // 5) รางเบี้ยของฉัน
+    if (/(ราง|เบี้ยฉัน|เบี้ยในมือ|มือถือ|แป้นฉัน|มีตัวอะไร)/.test(q) && typeof state !== 'undefined') {
+      const rackTiles = (typeof getActiveLocalRack === 'function' ? getActiveLocalRack() : state.rack || []).filter(Boolean);
+      const listStr = rackTiles.map((t) => `${t.glyph}(${t.pts})`).join(' ');
+      lines.push(`🧩 **เบี้ยในรางของคุณ (${rackTiles.length} ตัว):** ${listStr || 'ว่าง'}`);
+    }
+
+    // 6) สถิติรวม / Win Rate
+    if (/(สถิติ|win|rate|เฉลี่ย|ทั้งหมดกี่เกม|กี่แมตช์)/.test(q)) {
       lines.push(
         `📊 **สถิติออนไลน์ (${report.summary.matchesAnalyzed} เกม):** ชนะ ${report.summary.wins} / แพ้ ${report.summary.losses} / เสมอ ${report.summary.draws} (Win Rate ${report.summary.winRatePercent}%)`,
         `• คะแนนเฉลี่ย AI ${report.summary.avgAiScore} : ผู้เล่น ${report.summary.avgHumanScore}`
       );
     }
 
-    // 2) เบี้ยในถุง / โอกาสจั่ว / ความน่าจะเป็น
-    if (/(เบี้ย|ถุง|จั่ว|โอกาส|สระ|พยัญชนะ|ตัวว่าง|\?|หนัก)/.test(q) && window.aiTileCounter) {
+    // 7) เบี้ยในถุง / โอกาสจั่ว
+    if (/(เบี้ย|ถุง|จั่ว|โอกาส|สระ|พยัญชนะ|ตัวว่าง|\?|หนัก)/.test(q) && !/(ราง|เบี้ยฉัน|เบี้ยในมือ)/.test(q) && window.aiTileCounter) {
       const st = window.aiTileCounter.getUnseenPoolStats(state);
       lines.push(
         `🎒 **เบี้ยในถุง:** เหลือ ${st.bagCount} ตัว (ยังไม่เห็นทั้งหมด ${st.unseenTotal} ตัว)`,
@@ -3030,7 +3085,7 @@ if (suggestedNewAiTypes.length === 0) {
       );
     }
 
-    // 3) สไตล์ผู้เล่น
+    // 8) สไตล์ผู้เล่น
     if (/(สไตล์|สาย|แก้ทาง|นิสัย|เล่นแบบ)/.test(q) && window.aiOpponentStyle) {
       const p = window.aiOpponentStyle.analyzePlayerStyle(state);
       lines.push(
@@ -3040,7 +3095,7 @@ if (suggestedNewAiTypes.length === 0) {
       );
     }
 
-    // 4) จุดร้อนบนกระดาน / แทนที่เบี้ยเก่า
+    // 9) จุดร้อนบนกระดาน (Pattern Snapshot)
     if (/(จุดร้อน|แทนที่|กระดาน|ช่อง|ตำแหน่ง|snapshot|hot)/.test(q) && window.aiPatternSnapshot) {
       const sum = window.aiPatternSnapshot.analyzeAllSnapshots();
       const spots = (sum.topHotSpots || []).slice(0, 5).map((s) => `(${s.coord}:${s.dangerScore})`).join(', ');
@@ -3050,7 +3105,7 @@ if (suggestedNewAiTypes.length === 0) {
       );
     }
 
-    // 5) น้ำหนัก AI / การเรียนรู้ / penalty / bonus
+    // 10) น้ำหนัก AI / penalty / bonus
     if (/(น้ำหนัก|penalty|bonus|เรียน|พลาด|deadlock|5x|4x|ปรับจูน|จูน|กลยุทธ์)/.test(q)) {
       const pen = window.cachedAiPenaltyWeights || {};
       const dyn = window.cachedAiTacticDynBonus || {};
@@ -3062,7 +3117,7 @@ if (suggestedNewAiTypes.length === 0) {
       );
     }
 
-    // 6) Match Observer (เรียนรู้จากโหมด 2 คน)
+    // 11) Match Observer (2 คน)
     if (/(observer|สังเกต|2 คน|ผู้เล่น 2|1v2|จับตา)/.test(q) && window.aiMatchObserver) {
       const obs = window.aiMatchObserver.getSummary();
       lines.push(
@@ -3073,7 +3128,7 @@ if (suggestedNewAiTypes.length === 0) {
       );
     }
 
-    // 7) พจนานุกรม / คำศัพท์
+    // 12) พจนานุกรม
     if (/(พจนานุกรม|คำศัพท์|คลังคำ|เพิ่มคำ|ลบคำ|dict)/.test(q)) {
       const dictSize = typeof DICTIONARY_WORDS !== 'undefined' ? DICTIONARY_WORDS.size.toLocaleString() : '-';
       const added = Array.isArray(window.cloudAddedWords) ? window.cloudAddedWords.length : 0;
@@ -3084,7 +3139,7 @@ if (suggestedNewAiTypes.length === 0) {
       );
     }
 
-    // 8) โมดูล AI / ข้อเสนอแนะ / สุขภาพระบบ
+    // 13) โมดูล AI / ข้อเสนอแนะ
     if (/(โมดูล|มี ai|กี่ตัว|แนะนำ|เสนอ|สุขภาพ|สถานะ|พร้อม|error|บั๊ก)/.test(q)) {
       lines.push(
         `🧩 **สถานะโมดูล AI:** พร้อมใช้งาน ${report.discovery.activeModules}/${report.discovery.totalModulesFound} ตัว`,
@@ -3092,13 +3147,14 @@ if (suggestedNewAiTypes.length === 0) {
       );
     }
 
-    // 9) ถ้าไม่ตรงคีย์เวิร์ดใดเลย ให้ตอบภาพรวมอัตโนมัติ
+    // ถ้ายังไม่ตรงคีย์เวิร์ดใดเลย ให้แสดงรายการล่าสุด + ตัวอย่างคำถาม
     if (lines.length === 0) {
       lines.push(
-        `🧠 **ภาพรวมโปรแกรมตอนนี้:**`,
-        `• โมดูล AI พร้อมใช้ ${report.discovery.activeModules}/${report.discovery.totalModulesFound} ตัว | แมตช์ออนไลน์ ${report.summary.matchesAnalyzed} เกม (Win Rate ${report.summary.winRatePercent}%)`,
-        `• คำแนะนำ: ${report.recommendationsToTune[0]}`,
-        `• ลองถามเจาะจงได้ เช่น: "เบี้ยในถุง", "สไตล์ฉัน", "น้ำหนัก AI", "จุดร้อน", "พจนานุกรม", "สังเกต 2 คน"`
+        `🧠 **ผมดึงข้อมูลสดในโปรแกรมได้ทุกเรื่องครับ ลองถามแบบนี้:**`,
+        `• "แมตช์ล่าสุด" (ดู 5 เกมล่าสุดและผู้ชนะ)`,
+        `• "เกมนี้เป็นยังไง" (ดูคะแนน/ตาปัจจุบัน)`,
+        `• "เทคนิคล่าสุด" / "คำล่าสุด" / "รางเบี้ยฉัน"`,
+        `• "สถิติ" / "เบี้ยในถุง" / "สไตล์ฉัน" / "น้ำหนัก AI" / "จุดร้อน" / "พจนานุกรม"`
       );
     }
 
