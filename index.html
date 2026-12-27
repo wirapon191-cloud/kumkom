@@ -3094,7 +3094,7 @@ window.fetchCloudMatchesHistory = async function() {
       const hScore = Number(m.humanScore) || 0;
       const aScore = Number(m.aiScore) || 0;
       // AI คัดกรองแมตช์ 0:0 หรือไม่มีฝ่ายใดถึง 200 แต้มออก
-      if (Math.max(hScore, aScore) < 200) return;
+      if (hScore === 0 && aScore === 0) return;
       list.push(m);
     });
     list.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
@@ -3106,6 +3106,8 @@ window.fetchCloudMatchesHistory = async function() {
 };
 
 window.saveCompletedMatchToCloud = async function() {
+  // ในโหมด 2 คน ให้เฉพาะเครื่องผู้สร้างห้อง (host) เป็นคนส่งขึ้นคลาวด์ เพื่อกันบันทึกซ้ำ 2 รอบ
+  if (state.mp && state.mp.active && state.mp.role === 'guest') return;
   if (state.matchSavedToCloud) return;
      state.matchSavedToCloud = true;
   const connected = await ensureCloudConnected();
@@ -3114,7 +3116,7 @@ window.saveCompletedMatchToCloud = async function() {
     const hScore = Number(state.humanScore) || 0;
     const aScore = Number(state.aiScore) || 0;
     // AI คัดกรอง: ไม่บันทึกแมตช์ 0:0 หรือคะแนนไม่ถึง 200 ขึ้นคลาวด์
-    if (Math.max(hScore, aScore) < 200) { state.matchSavedToCloud = false; return; }
+    if (hScore === 0 && aScore === 0) { state.matchSavedToCloud = false; return; }
     const now = Date.now();
       const historyCompact = (state.history || []).slice(0, 60).map((h) => ({
       turn: h.turn || 0,
@@ -8612,14 +8614,19 @@ function checkAndHandleGameEnd() {
     if (bonusOwner === 'human') state.humanScore += bonus;
     else state.aiScore += bonus;
 
+    const p1Name = state.mp && state.mp.active ? 'ผู้เล่น 1' : 'ผู้เข้าแข่งขัน';
+    const p2Name = state.mp && state.mp.active ? 'ผู้เล่น 2' : 'AI';
+    const p1Icon = '🏆';
+    const p2Icon = state.mp && state.mp.active ? '🏆' : '🤖';
+
     const winnerText =
       state.humanScore > state.aiScore
-        ? '🏆 ผู้เข้าแข่งขัน ชนะการแข่งขัน!'
+        ? `${p1Icon} ${p1Name} ชนะการแข่งขัน!`
         : state.aiScore > state.humanScore
-          ? '🤖 AI ชนะการแข่งขัน!'
+          ? `${p2Icon} ${p2Name} ชนะการแข่งขัน!`
           : '🤝 เสมอกัน!';
     state.gameOverSummary = {
-      reason: `เบี้ยในถุงหมดและ ${humanEmpty ? 'ผู้เข้าแข่งขัน' : 'AI'} ลงหมดแป้นก่อน`,
+      reason: `เบี้ยในถุงหมดและ ${humanEmpty ? p1Name : p2Name} ลงหมดแป้นก่อน`,
       ruleDetail: `ได้โบนัสเบี้ยที่เหลือของคู่แข่ง ×2 = +${bonus} แต้ม`,
       winnerText
     };
