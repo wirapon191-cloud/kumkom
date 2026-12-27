@@ -2707,6 +2707,79 @@ window.aiOpponentStyle = {
   }
 };
   window._critic5xFloorEnabled = true;
+  window._critic5xFloorEnabled = true;
+// =========================================================================
+// Match Observer AI: สังเกตและเรียนรู้จากทุกแมตช์ (โดยเฉพาะ ผู้เล่น 1 vs ผู้เล่น 2)
+// แล้วกระจายความรู้ไปยัง AI ตัวอื่น ๆ ทั้งระบบอัตโนมัติ
+// =========================================================================
+window.aiMatchObserver = {
+  totalObservedMoves: 0,
+  lastObservedAt: 0,
+  recentInsights: [],
+
+  // รับข้อมูลการเดินจากผู้เล่น 1, ผู้เล่น 2 หรือผู้เข้าแข่งขัน แล้วกระจายให้ AI ทุกตัวเรียนรู้
+  observeMove({ player = '', words = [], totalScore = 0, tactics = [], boardSnapshot = null, isMultiplayer = false } = {}) {
+    const pts = Number(totalScore) || 0;
+    const wordsArr = Array.isArray(words) ? words : [];
+    const tags = Array.isArray(tactics) ? tactics : [];
+    if (wordsArr.length === 0 && pts <= 0) return null;
+
+    this.totalObservedMoves += 1;
+    this.lastObservedAt = Date.now();
+
+    // 1) ส่งคำทำแต้มสูงและคำพาดซ้อนตัวเชื่อม เข้าความจำในเครื่องทันที (รวมโหมด 2 คน)
+    if (typeof recordMoveIntoAiLearning === 'function') {
+      recordMoveIntoAiLearning(player, wordsArr, pts);
+    }
+
+    // 2) ส่งคำทำแต้มเด่นเข้าคิวสำรองคลาวด์ของ aiCurator
+    if (window.aiCurator && typeof window.aiCurator.queueTopWord === 'function') {
+      for (const wObj of wordsArr) {
+        const w = wObj && wObj.word ? String(wObj.word).trim() : '';
+        const wScore = Math.max(Number(wObj && wObj.score) || 0, pts >= 30 ? pts : 0);
+        if (w.length >= 2 && (wScore >= 18 || (wordsArr.length >= 2 && wScore >= 12))) {
+          window.aiCurator.queueTopWord(w, wScore);
+        }
+      }
+    }
+
+    // 3) ส่งกลยุทธ์ที่เกิดขึ้นจริงให้ aiStrategyHub เรียนรู้ค่าน้ำหนัก
+    if (window.aiStrategyHub && typeof window.aiStrategyHub.recordMove === 'function' && tags.length > 0) {
+      window.aiStrategyHub.recordMove(tags, pts);
+    }
+
+    // 4) กระตุ้นให้ aiPatternSnapshot อัปเดตแผนที่ความร้อนจากรูปกระดานใหม่
+    if (boardSnapshot && window.aiPatternSnapshot && typeof window.aiPatternSnapshot.analyzeAllSnapshots === 'function') {
+      window.aiPatternSnapshot.lastAnalyzedAt = 0;
+    }
+
+    // 5) อัปเดตโปรไฟล์สไตล์ผู้เล่น (ทั้งผู้เล่น 1 และผู้เล่น 2)
+    if (window.aiOpponentStyle && typeof window.aiOpponentStyle.analyzePlayerStyle === 'function') {
+      window.aiOpponentStyle.analyzePlayerStyle(state);
+    }
+
+    const insight = {
+      at: new Date().toLocaleTimeString('th-TH'),
+      mode: isMultiplayer ? 'MP (1v2)' : 'Solo',
+      player,
+      words: wordsArr.map((w) => w.word).join(', '),
+      pts,
+      tactics: tags
+    };
+    this.recentInsights.unshift(insight);
+    if (this.recentInsights.length > 20) this.recentInsights.pop();
+    return insight;
+  },
+
+  getSummary() {
+    return {
+      totalObservedMoves: this.totalObservedMoves,
+      lastObservedAt: this.lastObservedAt,
+      recentInsights: this.recentInsights.slice(0, 5)
+    };
+  }
+};
+
   // =========================================================================
 // Meta-AI: ผู้ตรวจสอบ สังเคราะห์ และเสนอแนะระบบ AI แบบ Dynamic (ตรวจได้ทุกตัว)
 // =========================================================================
@@ -5683,9 +5756,19 @@ function confirmMove() {
   if (near5x) {
     detectedTactics.push('คุมพื้นที่5x');
   }
-  if (!state.mp.active) {
-    recordMoveIntoAiLearning('ผู้เข้าแข่งขัน', evalRes.words, evalRes.totalScore);
-  }
+  if (window.aiMatchObserver && typeof window.aiMatchObserver.observeMove === 'function') {
+  window.aiMatchObserver.observeMove({
+    player: actorName,
+    words: evalRes.words,
+    totalScore: evalRes.totalScore,
+    tactics: detectedTactics,
+    boardSnapshot: typeof window.captureMiniBoardSnapshot === 'function' ? window.captureMiniBoardSnapshot() : null,
+    isMultiplayer: Boolean(state.mp && state.mp.active)
+  });
+} else if (!state.mp.active) {
+  recordMoveIntoAiLearning('ผู้เข้าแข่งขัน', evalRes.words, evalRes.totalScore);
+}
+
   if (typeof window.saveMoveAndTacticToCloud === 'function') {
     window.saveMoveAndTacticToCloud({
       player: actorName,
