@@ -4282,17 +4282,15 @@ function updateClockDisplayOnly() {
       aTimerEl.classList.remove('low-time');
       aTimerEl.classList.add('unlimited-mode');
     }
-  } else {
-    if (hTimerEl) {
-      hTimerEl.textContent = `⏱️ ${formatTimerClock(state.humanTimeLeft)}`;
-      hTimerEl.classList.remove('unlimited-mode');
-      hTimerEl.classList.toggle('low-time', state.humanTimeLeft <= 60);
+    if (collapsedTitleEl) {
+      collapsedTitleEl.textContent = '▼ กางเมนู • คำคมประถมศึกษา • ♾️ ไม่จำกัดเวลา';
     }
-    if (aTimerEl) {
-      aTimerEl.textContent = `⏱️ ${formatTimerClock(state.aiTimeLeft)}`;
-      aTimerEl.classList.remove('unlimited-mode');
-      aTimerEl.classList.toggle('low-time', state.aiTimeLeft <= 60);
+    if (modeToggleBtn) {
+      modeToggleBtn.textContent = '♾️ โหมดเวลา: ไม่จำกัดเวลา';
+      modeToggleBtn.classList.add('timer-mode-unlimited');
+      modeToggleBtn.classList.remove('timer-mode-timed');
     }
+    return; // สำคัญ: หยุดตรงนี้เพื่อไม่ให้โค้ดด้านล่างเขียนทับกลับเป็นตัวเลข 20:00
   }
 
   const hFormatted = formatTimerClock(state.humanTimeLeft);
