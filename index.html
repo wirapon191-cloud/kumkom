@@ -3017,7 +3017,7 @@ answerQuestion(rawQuestion) {
     const allWords = Array.isArray(window.cloudAllWords) ? window.cloudAllWords : [];
 
     // 1) แมตช์ล่าสุด / รายการแข่งล่าสุด / ใครชนะล่าสุด
-    if (/(ล่าสุด|แข่ง|รายการ|ประวัติ|ใครชนะ|แมตช์|ผล|เมื่อกี้)/.test(q) && matches.length > 0) {
+    if (/(แข่ง|รายการ|ประวัติ|ใครชนะ|แมตช์|ผล|เมื่อกี้)/.test(q) && matches.length > 0) {
       const top = matches.slice(0, 5);
       lines.push(`🏆 **รายการแข่งขันล่าสุด (${top.length}/${matches.length} แมตช์):**`);
       top.forEach((m, i) => {
