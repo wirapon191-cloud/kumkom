@@ -2384,7 +2384,7 @@ score += (cand.placements?.length || 0) * (14 + deadlockBoost);
 let aggroShift = 0;
 try {
   const recentMatches = (typeof cloudMatchesCache !== 'undefined' && Array.isArray(cloudMatchesCache))
-    ? cloudMatchesCache.slice(0, 10)
+    ? cloudMatchesCache.filter((m) => m.mode !== 'mp').slice(0, 10)
     : [];
   if (recentMatches.length >= 3) {
     const aiLosses = recentMatches.filter((m) => (Number(m.aiScore) || 0) < (Number(m.humanScore) || 0)).length;
@@ -2706,7 +2706,7 @@ window.aiOpponentStyle = {
     return bonus;
   }
 };
-  window._critic5xFloorEnabled = true;
+  
   window._critic5xFloorEnabled = true;
 // =========================================================================
 // Match Observer AI: สังเกตและเรียนรู้จากทุกแมตช์ (โดยเฉพาะ ผู้เล่น 1 vs ผู้เล่น 2)
