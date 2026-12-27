@@ -3003,7 +3003,130 @@ if (suggestedNewAiTypes.length === 0) {
     }
     return jsonText;
   },
+// ระบบแชตถาม-ตอบกับ AI Advisor จากข้อมูลจริงทั้งหมดในโปรแกรม
+  answerQuestion(rawQuestion) {
+    const q = String(rawQuestion || '').trim().toLowerCase();
+    if (!q) {
+      return 'พิมพ์คำถามได้เลยครับ เช่น "สรุปสถิติ", "เบี้ยในถุง", "สไตล์ฉัน", "น้ำหนัก AI", "จุดร้อน", "พจนานุกรม", "คำแนะนำ", "มี AI กี่ตัว"';
+    }
 
+    const report = this.runFullAudit();
+    const lines = [];
+
+    // 1) สถิติ / ชนะ / แพ้ / คะแนนเฉลี่ย
+    if (/(สถิติ|ชนะ|แพ้|เสมอ|win|rate|คะแนน|แมตช์|เกม)/.test(q)) {
+      lines.push(
+        `📊 **สถิติออนไลน์ (${report.summary.matchesAnalyzed} เกม):** ชนะ ${report.summary.wins} / แพ้ ${report.summary.losses} / เสมอ ${report.summary.draws} (Win Rate ${report.summary.winRatePercent}%)`,
+        `• คะแนนเฉลี่ย AI ${report.summary.avgAiScore} : ผู้เล่น ${report.summary.avgHumanScore}`
+      );
+    }
+
+    // 2) เบี้ยในถุง / โอกาสจั่ว / ความน่าจะเป็น
+    if (/(เบี้ย|ถุง|จั่ว|โอกาส|สระ|พยัญชนะ|ตัวว่าง|\?|หนัก)/.test(q) && window.aiTileCounter) {
+      const st = window.aiTileCounter.getUnseenPoolStats(state);
+      lines.push(
+        `🎒 **เบี้ยในถุง:** เหลือ ${st.bagCount} ตัว (ยังไม่เห็นทั้งหมด ${st.unseenTotal} ตัว)`,
+        `• ${st.summaryText}`
+      );
+    }
+
+    // 3) สไตล์ผู้เล่น
+    if (/(สไตล์|สาย|แก้ทาง|นิสัย|เล่นแบบ)/.test(q) && window.aiOpponentStyle) {
+      const p = window.aiOpponentStyle.analyzePlayerStyle(state);
+      lines.push(
+        `🎯 **สไตล์ผู้เล่น:** ${p.label} (ความมั่นใจ ${p.confidence}%)`,
+        `• แผนแก้ทางของ AI: ${p.counterPlan}`,
+        `• นับพฤติกรรม: บิงโก ${p.counts.bingoCount} / พาดซ้อน ${p.counts.parallelCount} / ปิดกระดาน ${p.counts.shortSafeCount}`
+      );
+    }
+
+    // 4) จุดร้อนบนกระดาน / แทนที่เบี้ยเก่า
+    if (/(จุดร้อน|แทนที่|กระดาน|ช่อง|ตำแหน่ง|snapshot|hot)/.test(q) && window.aiPatternSnapshot) {
+      const sum = window.aiPatternSnapshot.analyzeAllSnapshots();
+      const spots = (sum.topHotSpots || []).slice(0, 5).map((s) => `(${s.coord}:${s.dangerScore})`).join(', ');
+      lines.push(
+        `🗺️ **Pattern Snapshot:** วิเคราะห์แล้ว ${sum.analyzedSnapshotsCount} ช็อต (${sum.trackedCells} ช่อง)`,
+        `• จุดเสี่ยงโดนแทนที่สูงสุด: ${spots || 'ยังไม่มีข้อมูลพอ'}`
+      );
+    }
+
+    // 5) น้ำหนัก AI / การเรียนรู้ / penalty / bonus
+    if (/(น้ำหนัก|penalty|bonus|เรียน|พลาด|deadlock|5x|4x|ปรับจูน|จูน|กลยุทธ์)/.test(q)) {
+      const pen = window.cachedAiPenaltyWeights || {};
+      const dyn = window.cachedAiTacticDynBonus || {};
+      lines.push(
+        `⚖️ **น้ำหนักปรับจูนปัจจุบัน:**`,
+        `• โทษพลาด: exposed5x=${pen.exposed5x || 0}, exposed4x=${pen.exposed4x || 0}, badReplace=${pen.badReplace || 0}, lowScoreBlank=${pen.lowScoreBlank || 0}, passDeadlock=${pen.passDeadlock || 0}`,
+        `• โบนัสกลยุทธ์: พาดซ้อน=+${dyn.parallel || 0}, 5x=+${dyn.mult5x || 0}, 4x=+${dyn.mult4x || 0}, 3xคำ=+${dyn.mult3w || 0}, BINGO=+${dyn.bingo || 0}, แทนที่=+${dyn.replace || 0}`,
+        `• คำเรียนรู้: ในเครื่อง ${report.summary.learnedHighWords} คำ | สำรองคลาวด์ ${report.summary.backupTopWords} คำ`
+      );
+    }
+
+    // 6) Match Observer (เรียนรู้จากโหมด 2 คน)
+    if (/(observer|สังเกต|2 คน|ผู้เล่น 2|1v2|จับตา)/.test(q) && window.aiMatchObserver) {
+      const obs = window.aiMatchObserver.getSummary();
+      lines.push(
+        `👁️ **Match Observer AI:** สังเกตไปแล้ว ${obs.totalObservedMoves} ตา`,
+        obs.recentInsights.length > 0
+          ? `• ล่าสุด: ${obs.recentInsights[0].player} ลง "${obs.recentInsights[0].words}" (+${obs.recentInsights[0].pts})`
+          : '• ยังไม่มีตาเดินที่บันทึกในรอบนี้'
+      );
+    }
+
+    // 7) พจนานุกรม / คำศัพท์
+    if (/(พจนานุกรม|คำศัพท์|คลังคำ|เพิ่มคำ|ลบคำ|dict)/.test(q)) {
+      const dictSize = typeof DICTIONARY_WORDS !== 'undefined' ? DICTIONARY_WORDS.size.toLocaleString() : '-';
+      const added = Array.isArray(window.cloudAddedWords) ? window.cloudAddedWords.length : 0;
+      const removed = Array.isArray(window.cloudRemovedWords) ? window.cloudRemovedWords.length : 0;
+      lines.push(
+        `📖 **พจนานุกรม:** มีทั้งหมด ${dictSize} คำ`,
+        `• ออนไลน์: เพิ่ม ${added} คำ | ลบ ${removed} คำ`
+      );
+    }
+
+    // 8) โมดูล AI / ข้อเสนอแนะ / สุขภาพระบบ
+    if (/(โมดูล|มี ai|กี่ตัว|แนะนำ|เสนอ|สุขภาพ|สถานะ|พร้อม|error|บั๊ก)/.test(q)) {
+      lines.push(
+        `🧩 **สถานะโมดูล AI:** พร้อมใช้งาน ${report.discovery.activeModules}/${report.discovery.totalModulesFound} ตัว`,
+        `• ข้อเสนอแนะล่าสุด: ${report.recommendationsToTune.join(' | ')}`
+      );
+    }
+
+    // 9) ถ้าไม่ตรงคีย์เวิร์ดใดเลย ให้ตอบภาพรวมอัตโนมัติ
+    if (lines.length === 0) {
+      lines.push(
+        `🧠 **ภาพรวมโปรแกรมตอนนี้:**`,
+        `• โมดูล AI พร้อมใช้ ${report.discovery.activeModules}/${report.discovery.totalModulesFound} ตัว | แมตช์ออนไลน์ ${report.summary.matchesAnalyzed} เกม (Win Rate ${report.summary.winRatePercent}%)`,
+        `• คำแนะนำ: ${report.recommendationsToTune[0]}`,
+        `• ลองถามเจาะจงได้ เช่น: "เบี้ยในถุง", "สไตล์ฉัน", "น้ำหนัก AI", "จุดร้อน", "พจนานุกรม", "สังเกต 2 คน"`
+      );
+    }
+
+    return lines.join('\n');
+  },
+
+  handleChatSubmit() {
+    const input = document.getElementById('aiAdvisorChatInput');
+    const log = document.getElementById('aiAdvisorChatLog');
+    if (!input || !log) return;
+    const text = input.value.trim();
+    if (!text) return;
+
+    const reply = this.answerQuestion(text);
+    const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const fmt = (s) => esc(s).replace(/\*\*(.*?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
+
+    log.innerHTML += `
+      <div style="text-align:right;margin:5px 0;">
+        <span style="display:inline-block;background:rgba(56,189,248,0.22);border:1px solid #38bdf8;color:#e0f2fe;border-radius:10px;padding:5px 8px;font-size:0.74rem;max-width:90%;text-align:left;">${esc(text)}</span>
+      </div>
+      <div style="text-align:left;margin:5px 0;">
+        <span style="display:inline-block;background:rgba(34,197,94,0.14);border:1px solid rgba(134,239,172,0.45);color:#f0fdf4;border-radius:10px;padding:6px 9px;font-size:0.74rem;max-width:95%;line-height:1.55;">${fmt(reply)}</span>
+      </div>
+    `;
+    input.value = '';
+    log.scrollTop = log.scrollHeight;
+  },
   // แสดงรายงานบนหน้าจอเกมผ่าน Modal ที่มีอยู่แล้ว (ไม่ต้องเปิด F12)
   openReportModal() {
     const report = this.runFullAudit();
@@ -3051,6 +3174,44 @@ if (suggestedNewAiTypes.length === 0) {
         <div style="max-height:170px;overflow-y:auto;background:rgba(0,0,0,0.28);border-radius:8px;">
           ${moduleRowsHtml}
         </div>
+        <div style="margin-top:8px;padding-top:8px;border-top:1px dashed rgba(255,255,255,0.22);">
+          <div style="font-size:0.78rem;font-weight:800;color:#fde047;margin-bottom:4px;">💬 คุยกับ AI Advisor (ถามได้ทุกเรื่องในโปรแกรม)</div>
+          <div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px;">
+            <button type="button" onclick="document.getElementById('aiAdvisorChatInput').value='สรุปสถิติ';window.aiMetaAdvisor.handleChatSubmit();" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.2);border-radius:999px;padding:2px 8px;color:#fde68a;font-size:0.68rem;cursor:pointer;">สถิติ</button>
+            <button type="button" onclick="document.getElementById('aiAdvisorChatInput').value='เบี้ยในถุง';window.aiMetaAdvisor.handleChatSubmit();" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.2);border-radius:999px;padding:2px 8px;color:#7dd3fc;font-size:0.68rem;cursor:pointer;">เบี้ยในถุง</button>
+            <button type="button" onclick="document.getElementById('aiAdvisorChatInput').value='สไตล์ฉัน';window.aiMetaAdvisor.handleChatSubmit();" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.2);border-radius:999px;padding:2px 8px;color:#86efac;font-size:0.68rem;cursor:pointer;">สไตล์ฉัน</button>
+            <button type="button" onclick="document.getElementById('aiAdvisorChatInput').value='น้ำหนัก AI';window.aiMetaAdvisor.handleChatSubmit();" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.2);border-radius:999px;padding:2px 8px;color:#c084fc;font-size:0.68rem;cursor:pointer;">น้ำหนัก AI</button>
+            <button type="button" onclick="document.getElementById('aiAdvisorChatInput').value='จุดร้อน';window.aiMetaAdvisor.handleChatSubmit();" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.2);border-radius:999px;padding:2px 8px;color:#fda4af;font-size:0.68rem;cursor:pointer;">จุดร้อน</button>
+            <button type="button" onclick="document.getElementById('aiAdvisorChatInput').value='พจนานุกรม';window.aiMetaAdvisor.handleChatSubmit();" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.2);border-radius:999px;padding:2px 8px;color:#fde047;font-size:0.68rem;cursor:pointer;">พจนานุกรม</button>
+          </div>
+          <div id="aiAdvisorChatLog" style="max-height:140px;overflow-y:auto;background:rgba(0,0,0,0.34);border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:6px;margin-bottom:6px;">
+            <div style="font-size:0.72rem;color:#a6c4b6;">สวัสดีครับ! ถามผมได้ทุกเรื่องในโปรแกรม เช่น สถิติ, เบี้ยในถุง, สไตล์การเล่น, น้ำหนัก AI, จุดร้อน, พจนานุกรม หรือกดปุ่มลัดด้านบนได้เลยครับ</div>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <input
+              id="aiAdvisorChatInput"
+              type="text"
+              placeholder="พิมพ์คำถามถึง AI Advisor..."
+              onkeydown="if(event.key==='Enter'){event.preventDefault();window.aiMetaAdvisor.handleChatSubmit();}"
+              style="flex:1;min-width:0;background:#071912;border:1.5px solid rgba(244,178,67,0.55);border-radius:8px;padding:6px 9px;color:#fff;font-size:16px;font-weight:700;outline:none;"
+            />
+            <button
+              type="button"
+              onclick="window.aiMetaAdvisor.handleChatSubmit()"
+              style="background:#15803d;border:1px solid #86efac;border-radius:8px;padding:6px 12px;color:#fff;font-size:0.78rem;font-weight:800;cursor:pointer;white-space:nowrap;"
+            >ส่ง</button>
+          </div>
+        </div>
+
+
+## ขั้นตอนสุดท้าย: บันทึกและทดสอบ
+
+1. กดปุ่มสีเขียว **Commit changes...** มุมขวาบนของ GitHub → กดยืนยันการบันทึก
+2. รอ GitHub Pages อัปเดตประมาณ **1–2 นาที** → รีเฟรชหน้าเกม (**`Ctrl + F5`**)
+3. กดปุ่ม **🧠 วิเคราะห์ AI** → จะเห็นช่อง **💬 คุยกับ AI Advisor** พร้อมปุ่มลัด 6 ปุ่มด้านล่างสุดครับ!
+```eof
+
+สร้างคู่มือ **`ai_advisor_chat_guide.md`** เรียบร้อยแล้วครับ สามารถนำไปคัดลอกวางใน **`index.html`** บน GitHub ได้เลย ทั้งคอมและมือถือใช้งานได้ลื่น ๆ (`font-size: 16px` กันหน้าจอ iPhone ซูมอัตโนมัติให้แล้วด้วยครับ)
       </div>
     `;
     modal.classList.add('open');
