@@ -1,0 +1,13 @@
+{
+    "target":  {
+                   "sha256_cert_fingerprints":  [
+                                                    "0E:D5:23:1C:78:0E:A0:02:AB:93:D1:A9:39:9D:44:AB:BB:34:D9:05:E4:3E:58:1F:FC:81:AE:A4:64:06:DF:09",
+                                                    "ใส่_SHA256_คีย์ใหม่_จริง"
+                                                ],
+                   "namespace":  "android_app",
+                   "package_name":  "com.kumkom.kumkom"
+               },
+    "relation":  [
+                     "delegate_permission/common.handle_all_urls"
+                 ]
+}
