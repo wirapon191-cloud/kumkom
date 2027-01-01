@@ -15095,8 +15095,28 @@ window.addEventListener('DOMContentLoaded', () => {
   }, 1500);
 })();
 </script>
+<script type="module" id="kmModuleCloudBridgeV14">
+import { getFirestore, doc, getDoc, setDoc, updateDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getApp, getApps } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+
+(() => {
+  try {
+    const apps = typeof getApps === 'function' ? getApps() : [];
+    const app = apps.length ? apps[0] : (typeof getApp === 'function' ? getApp() : null);
+    if (!app) return;
+    const db = getFirestore(app);
+    const appId = window.__app_id || (app.options && app.options.appId) || 'kumkom-primary-1';
+    window.__kmCloud = Object.assign({}, window.__kmCloud || {}, {
+      app, db, appId, doc, getDoc, setDoc, updateDoc
+    });
+  } catch (e) {
+    window.__kmCloudBridgeError = String((e && e.message) || e);
+  }
+})();
+</script>
 </body>
 </html>
+
 
 
 
