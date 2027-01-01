@@ -15114,8 +15114,123 @@ import { getApp, getApps } from "https://www.gstatic.com/firebasejs/11.8.1/fireb
   }
 })();
 </script>
+<script id="kmAutoKickWatcherV15">
+(() => {
+  if (window.__kmAutoKickWatcherV15) return;
+  window.__kmAutoKickWatcherV15 = true;
+
+  const POLL_MS = 20000;
+  let lastCheckAt = 0;
+  let busy = false;
+
+  function getCurrentCode() {
+    try {
+      const el = document.querySelector('[data-km-user], #kmCurrentUser, .km-user-badge');
+      if (el && el.textContent && /km\w+/i.test(el.textContent)) {
+        return el.textContent.match(/km[a-zA-Z0-9_-]{3,}/i)[0];
+      }
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i) || '';
+        if (/member|user|session|auth|km/i.test(k)) {
+          const v = localStorage.getItem(k) || '';
+          const m = v.match(/km[a-zA-Z0-9_-]{3,}/i);
+          if (m) return m[0];
+        }
+      }
+    } catch (_) {}
+    return '';
+  }
+
+  function getLocalSessionId() {
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i) || '';
+        if (/session/i.test(k)) {
+          const v = localStorage.getItem(k) || '';
+          const m = v.match(/s_[a-zA-Z0-9_-]+/);
+          if (m) return m[0];
+        }
+      }
+    } catch (_) {}
+    return '';
+  }
+
+  function forceKickLocal(reason) {
+    try {
+      Object.keys(localStorage).forEach((k) => {
+        if (/km.*session|member_session|active_session/i.test(k)) {
+          localStorage.removeItem(k);
+        }
+      });
+    } catch (_) {}
+    if (typeof window.showToast === 'function') {
+      try { window.showToast(reason || 'บัญชีนี้ถูกใช้งานที่เครื่องอื่น ระบบออกจากระบบอัตโนมัติ', true); } catch (_) {}
+    }
+    try { alert(reason || 'บัญชีนี้ถูกใช้งานที่เครื่องอื่น ระบบออกจากระบบอัตโนมัติ'); } catch (_) {}
+    if (typeof window.logoutMember === 'function') {
+      try { window.logoutMember(); return; } catch (_) {}
+    }
+    location.reload();
+  }
+
+  async function checkRemoteSession(force = false) {
+    if (busy) return;
+    const now = Date.now();
+    if (!force && now - lastCheckAt < 12000) return;
+    lastCheckAt = now;
+
+    const cloud = window.__kmCloud;
+    if (!cloud || !cloud.db || !cloud.doc || !cloud.getDoc) return;
+
+    const code = getCurrentCode();
+    const localSid = getLocalSessionId();
+    if (!code || !localSid) return;
+
+    busy = true;
+    try {
+      const ref = cloud.doc(cloud.db, 'artifacts', cloud.appId, 'public', 'data', 'members', code);
+      const snap = await Promise.race([
+        cloud.getDoc(ref),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 3500))
+      ]);
+      if (!snap || !snap.exists || !snap.exists()) return;
+      const d = snap.data() || {};
+      const remoteSid = String(d.activeSessionId || '');
+      const kickedAt = Number(d.lastKickedAt || 0);
+      const loginAt = Number(d.lastLoginAt || 0);
+
+      if (remoteSid && remoteSid !== localSid) {
+        forceKickLocal(`รหัส ${code} ถูกเข้าใช้งานจากเครื่องอื่น ระบบเตะเครื่องเก่าออกอัตโนมัติ`);
+      } else if (kickedAt && kickedAt > loginAt) {
+        forceKickLocal(`แอดมินเตะเซสชันของ ${code} ออกจากระบบแล้ว`);
+      }
+    } catch (_) {
+    } finally {
+      busy = false;
+    }
+  }
+
+  setInterval(() => {
+    if (document.visibilityState === 'visible') checkRemoteSession(false);
+  }, POLL_MS);
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') checkRemoteSession(true);
+  });
+
+  document.addEventListener('click', (ev) => {
+    const t = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+    if (!t) return;
+    const txt = (t.textContent || '').trim();
+    if (/เริ่มเกม|ยืนยัน|ส่งคำ|เล่น/.test(txt)) {
+      checkRemoteSession(true);
+    }
+  }, true);
+})();
+</script>
 </body>
 </html>
+
 
 
 
