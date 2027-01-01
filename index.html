@@ -14867,8 +14867,120 @@ window.addEventListener('DOMContentLoaded', () => {
   setTimeout(ensureDiagControls, 500);
 })();
 </script>
+<script id="kmDualQuickKickAndSafetyV10">
+(() => {
+  if (window.__kmDualQuickKickAndSafetyV10) return;
+  window.__kmDualQuickKickAndSafetyV10 = true;
+
+  // 1) กันคลิกในแผงตรวจ 2 เครื่องไม่ให้ทะลุไปปุ่มลบสมาชิกด้านหลัง + ดัก confirm ลบ 2 ชั้น
+  const lockPanelEvents = () => {
+    const panel = document.getElementById('kmDualSessionPanel');
+    if (!panel || panel.__kmLockedV10) return;
+    panel.__kmLockedV10 = true;
+    ['click', 'pointerdown', 'pointerup', 'touchstart', 'touchend'].forEach((evt) => {
+      panel.addEventListener(evt, (ev) => {
+        ev.stopPropagation();
+      }, false);
+    });
+  };
+  lockPanelEvents();
+  setInterval(lockPanelEvents, 1500);
+
+  const origConfirm = window.confirm;
+  if (typeof origConfirm === 'function' && !origConfirm.__kmSafeV10) {
+    window.confirm = function(msg) {
+      const text = String(msg || '');
+      if (text.includes('ยืนยันการลบสมาชิก')) {
+        const recentTouch = (Date.now() - (window.__kmLastPanelTouchAt || 0)) < 1200;
+        if (recentTouch) return false;
+        if (!origConfirm.call(window, text)) return false;
+        return origConfirm.call(window, 'ยืนยันอีกครั้ง: ต้องการลบสมาชิกถาวรจริงหรือไม่?');
+      }
+      return origConfirm.call(window, msg);
+    };
+    window.confirm.__kmSafeV10 = true;
+  }
+
+  document.addEventListener('pointerdown', (ev) => {
+    const panel = document.getElementById('kmDualSessionPanel');
+    if (panel && panel.contains(ev.target)) {
+      window.__kmLastPanelTouchAt = Date.now();
+    }
+  }, true);
+
+  // 2) ห่อ kmScanAllDualSessions ให้ใส่ปุ่ม × เตะเครื่องเก่าออกเฉพาะแถวที่ซ้อน 2 เครื่อง
+  const origScan = window.kmScanAllDualSessions;
+  if (typeof origScan === 'function' && !origScan.__kmQuickKickWrapped) {
+    window.kmScanAllDualSessions = async function(...args) {
+      const res = await origScan.apply(this, args);
+      const list = document.getElementById('kmScanAllList');
+      if (!list) return res;
+
+      list.querySelectorAll('[data-km-pick]').forEach((row) => {
+        if (row.querySelector('.km-kick-x-btn')) return;
+        const txt = row.textContent || '';
+        const isDualRow = txt.includes('ซ้อน 2 เครื่อง');
+        const code = row.getAttribute('data-km-pick') || '';
+        if (!isDualRow || !code) return;
+
+        const actionsWrap = document.createElement('div');
+        actionsWrap.style.cssText = 'display:flex;align-items:center;gap:6px;flex-shrink:0;';
+
+        const pickLabel = row.lastElementChild;
+        const kickBtn = document.createElement('button');
+        kickBtn.type = 'button';
+        kickBtn.className = 'km-kick-x-btn';
+        kickBtn.title = `เตะเครื่องเก่าของ ${code} ออก`;
+        kickBtn.textContent = '×';
+        kickBtn.style.cssText = 'width:28px;height:28px;border-radius:7px;border:1px solid rgba(248,113,113,.6);background:#991b1b;color:#fff;font-weight:800;font-size:16px;line-height:1;cursor:pointer;';
+
+        kickBtn.addEventListener('pointerdown', (ev) => {
+          ev.stopPropagation();
+          window.__kmLastPanelTouchAt = Date.now();
+        }, true);
+
+        kickBtn.addEventListener('click', async (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          ev.stopImmediatePropagation();
+
+          const ok = confirm(`เตะเครื่องเก่าของ "${code}" ออกใช่ไหม?`);
+          if (!ok) return;
+
+          kickBtn.disabled = true;
+          kickBtn.textContent = '…';
+          try {
+            if (typeof window.kmKickOldDevice === 'function') {
+              await window.kmKickOldDevice(code);
+            }
+            const statusSpan = Array.from(row.querySelectorAll('span')).find((s) => (s.textContent || '').includes('ซ้อน 2 เครื่อง'));
+            if (statusSpan) {
+              statusSpan.style.color = '#34d399';
+              statusSpan.textContent = 'เตะเครื่องเก่าแล้ว';
+            }
+            kickBtn.remove();
+          } catch (_) {
+            kickBtn.disabled = false;
+            kickBtn.textContent = '×';
+          }
+        });
+
+        if (pickLabel && pickLabel.parentElement === row) {
+          actionsWrap.appendChild(pickLabel);
+        }
+        actionsWrap.appendChild(kickBtn);
+        row.appendChild(actionsWrap);
+      });
+
+      return res;
+    };
+    window.kmScanAllDualSessions.__kmQuickKickWrapped = true;
+  }
+})();
+</script>
 </body>
 </html>
+
 
 
 
