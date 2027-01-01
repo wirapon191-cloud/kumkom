@@ -14337,8 +14337,73 @@ window.addEventListener('DOMContentLoaded', () => {
   setTimeout(ensureAdminPanel, 600);
 })();
 </script>
+<script id="kmAdminHostFixV3">
+(() => {
+  if (window.__kmAdminHostFixV3) return;
+  window.__kmAdminHostFixV3 = true;
+
+  const ADMIN_FLAG_KEY = 'kumkom_admin_auth_v1';
+
+  function hasAdminManageUI() {
+    const bodyText = (document.body && document.body.innerText) || '';
+    const hasTitle = /จัดการสมาชิก\s*\(\d+\s*คน\)/.test(bodyText) || bodyText.includes('ดึงรหัสผ่านจากคลาวด์');
+    const hasAddBtn = bodyText.includes('เพิ่มสมาชิกใหม่') || bodyText.includes('สุ่มรหัสอัตโนมัติ');
+    return hasTitle && hasAddBtn;
+  }
+
+  function findManageHost() {
+    const nodes = Array.from(document.querySelectorAll('div, section, aside, .modal, .modal-card'));
+    let best = null;
+    for (const el of nodes) {
+      const t = el.innerText || '';
+      if (!t.includes('จัดการสมาชิก') || !t.includes('ดึงรหัสผ่านจากคลาวด์')) continue;
+      if (t.length > 4000) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width > 180 && r.height > 200) {
+        if (!best || (r.width * r.height) < (best.getBoundingClientRect().width * best.getBoundingClientRect().height)) {
+          best = el;
+        }
+      }
+    }
+    return best;
+  }
+
+  function syncAdminDualPanel() {
+    const panel = document.getElementById('kmDualSessionPanel');
+    if (!panel) return;
+    const onManagePage = hasAdminManageUI();
+    if (onManagePage) {
+      try {
+        sessionStorage.setItem(ADMIN_FLAG_KEY, JSON.stringify({ ok: true, ts: Date.now() }));
+      } catch (_) {}
+      window.__kmIsAdmin = true;
+    }
+    const host = findManageHost();
+    const shouldShow = Boolean(onManagePage && host);
+    panel.style.display = shouldShow ? 'block' : 'none';
+    if (shouldShow && host && panel.parentElement !== host) {
+      const anchor = Array.from(host.querySelectorAll('button, input, div')).find(
+        (el) => (el.innerText || '').includes('ดึงรหัสผ่านจากคลาวด์')
+      );
+      if (anchor && anchor.parentElement === host) {
+        anchor.insertAdjacentElement('afterend', panel);
+      } else {
+        host.prepend(panel);
+      }
+    }
+  }
+
+  const obs = new MutationObserver(() => setTimeout(syncAdminDualPanel, 60));
+  if (document.body) {
+    obs.observe(document.body, { childList: true, subtree: true });
+  }
+  setInterval(syncAdminDualPanel, 1200);
+  setTimeout(syncAdminDualPanel, 400);
+})();
+</script>
 </body>
 </html>
+
 
 
 
