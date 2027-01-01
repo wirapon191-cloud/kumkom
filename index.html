@@ -14978,8 +14978,126 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 })();
 </script>
+<script id="kmCloudBridgeAndClickFixV13">
+(() => {
+  if (window.__kmCloudBridgeAndClickFixV13) return;
+  window.__kmCloudBridgeAndClickFixV13 = true;
+
+  // 1) คืนสิทธิ์การกดให้ทุกปุ่มในแผงตรวจ 2 เครื่อง (กันสคริปต์เก่าบล็อก)
+  function unlockPanelButtons() {
+    const panel = document.getElementById('kmDualSessionPanel');
+    if (!panel) return;
+    panel.style.pointerEvents = 'auto';
+    panel.querySelectorAll('button, input').forEach((el) => {
+      el.disabled = false;
+      el.style.pointerEvents = 'auto';
+      el.style.opacity = '1';
+      el.style.position = 'relative';
+      el.style.zIndex = '10';
+    });
+  }
+
+  // 2) ค้นหาตัวเชื่อม Firestore จากทุกแหล่งที่เป็นไปได้ในหน้า
+  function findCloudBridge() {
+    if (window.__kmCloud && window.__kmCloud.db && window.__kmCloud.getDoc && window.__kmCloud.doc) {
+      return window.__kmCloud;
+    }
+    const candidates = [
+      window.kmCloud, window.firebaseCloud, window.firestore, window.db,
+      window.memberSystem && window.memberSystem.db,
+      window.memberSystem && window.memberSystem.cloud
+    ].filter(Boolean);
+
+    const db = candidates.find((x) => x && (x.collection || x._databaseId || x.type === 'firestore')) || window.db || null;
+    const appId = window.__app_id || window.appId || 'kumkom';
+    const docFn = window.doc || window.firestoreDoc || null;
+    const getDocFn = window.getDoc || window.firestoreGetDoc || null;
+    const setDocFn = window.setDoc || window.firestoreSetDoc || null;
+
+    if (db && docFn && getDocFn) {
+      window.__kmCloud = { db, appId, doc: docFn, getDoc: getDocFn, setDoc: setDocFn };
+      return window.__kmCloud;
+    }
+    return null;
+  }
+
+  function setResultBox(html) {
+    const panel = document.getElementById('kmDualSessionPanel');
+    let box = document.getElementById('kmDualSessionResult');
+    if (!box && panel) {
+      box = document.createElement('div');
+      box.id = 'kmDualSessionResult';
+      box.style.cssText = 'margin-top:8px;padding:8px 10px;border-radius:8px;background:rgba(2,18,13,.85);border:1px solid rgba(212,175,55,.3);font-size:12px;color:#e2e8f0;';
+      panel.appendChild(box);
+    }
+    if (box) {
+      box.style.display = 'block';
+      box.innerHTML = html;
+    }
+  }
+
+  // 3) ผูกปุ่ม "เช็ก Cloud/โควตา" แบบตรงๆ (ไม่พึ่งตัวดักเก่า)
+  function rebindCloudDiag() {
+    const btn = document.getElementById('kmBtnCloudDiag');
+    if (!btn || btn.__kmV13Bound) return;
+    btn.__kmV13Bound = true;
+
+    const handler = async (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const code = (document.getElementById('kmDualSessionCodeInput')?.value || 'km588202').trim() || 'km588202';
+      const cloud = findCloudBridge();
+
+      setResultBox(`<span style="color:#93c5fd;">กำลังเช็ก Cloud/โควตาของ <b>${code}</b>...</span>`);
+
+      if (!cloud) {
+        const foundGlobals = Object.keys(window).filter((k) => /fire|db|cloud|auth|member|km/i.test(k)).slice(0, 12);
+        setResultBox(
+          `<div style="color:#fca5a5;line-height:1.55;">
+            <b>ยังไม่ได้ผูก window.__kmCloud</b> (Firebase SDK อยู่คนละ module scope)<br>
+            ตัวแปรที่พบ: <code>${foundGlobals.join(', ') || 'none'}</code><br>
+            แนะนำ: เปิด DevTools/Console หรือเช็กว่าโค้ดส่วน <code>&lt;script type="module"&gt;</code> ของ Firestore โหลดสำเร็จไหม
+          </div>`
+        );
+        return;
+      }
+
+      try {
+        const ref = cloud.doc(cloud.db, 'artifacts', cloud.appId, 'public', 'data', 'members', code);
+        const snap = await Promise.race([
+          cloud.getDoc(ref),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('timeout-4000ms')), 4000))
+        ]);
+        const exists = Boolean(snap && typeof snap.exists === 'function' && snap.exists());
+        const d = exists ? (snap.data() || {}) : {};
+        setResultBox(
+          `<div style="line-height:1.55;">
+            <b style="color:#34d399;">Cloud OK</b> | <b>${code}</b> | exists=${exists}<br>
+            activeSessionId: <code>${d.activeSessionId || '-'}</code><br>
+            previousSessionId: <code>${d.previousSessionId || '-'}</code><br>
+            switchCountToday: <code>${d.switchCountToday ?? 0}</code> | lockedUntil: <code>${d.lockedUntil || 0}</code>
+          </div>`
+        );
+      } catch (e) {
+        const msg = String((e && (e.code || e.message)) || e || 'err');
+        setResultBox(`<div style="color:#fca5a5;">อ่าน ${code} ไม่สำเร็จ: <code>${msg}</code> (โควตาเต็มหรือเน็ตหลุด)</div>`);
+      }
+    };
+
+    btn.onclick = handler;
+  }
+
+  unlockPanelButtons();
+  rebindCloudDiag();
+  setInterval(() => {
+    unlockPanelButtons();
+    rebindCloudDiag();
+  }, 1500);
+})();
+</script>
 </body>
 </html>
+
 
 
 
