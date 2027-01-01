@@ -15549,6 +15549,7 @@ import { getApp, getApps } from "https://www.gstatic.com/firebasejs/11.8.1/fireb
     const sid = obj && (obj.sessionId || obj.activeSessionId || obj.sid || '');
     const code = detectCode(obj);
     if (!code || !sid) return;
+  }
 
     const key = `${code}::${sid}`;
     if (boundKey === key && unsub) return;
