@@ -14452,8 +14452,87 @@ window.addEventListener('DOMContentLoaded', () => {
   setTimeout(placePanelAboveCloudSync, 300);
 })();
 </script>
+<script id="kmAdminPanelDesignFixV5">
+(() => {
+  if (window.__kmAdminPanelDesignFixV5) return;
+  window.__kmAdminPanelDesignFixV5 = true;
+
+  function findCloudSyncButton() {
+    const els = Array.from(document.querySelectorAll('button, [role="button"], div'));
+    return els.find((el) => {
+      const txt = (el.innerText || '').replace(/\s+/g, ' ').trim();
+      if (!txt.includes('ดึงรหัสผ่านจากคลาวด์')) return false;
+      const r = el.getBoundingClientRect();
+      return el.offsetParent !== null && r.width > 140 && r.height >= 30 && r.height <= 95;
+    }) || null;
+  }
+
+  function isAdminManageVisible() {
+    const t = (document.body && document.body.innerText) || '';
+    return (/จัดการสมาชิก\s*\(\d+\s*คน\)/.test(t) || t.includes('เพิ่มสมาชิกใหม่')) && Boolean(findCloudSyncButton());
+  }
+
+  function restylePanel(panel) {
+    panel.className = 'km-dual-panel-v5';
+    panel.style.cssText = [
+      'display:block',
+      'position:relative',
+      'inset:auto',
+      'z-index:2',
+      'width:100%',
+      'max-width:100%',
+      'box-sizing:border-box',
+      'margin:0 0 10px 0',
+      'padding:10px 12px',
+      'border-radius:12px',
+      'background:linear-gradient(180deg, rgba(11,46,34,.96), rgba(7,29,22,.98))',
+      'border:1px solid rgba(212,175,55,.45)',
+      'box-shadow:0 4px 14px rgba(0,0,0,.28)',
+      'color:#f1f5f9',
+      'overflow:hidden'
+    ].join(';');
+
+    const input = panel.querySelector('#kmDualSessionCodeInput');
+    if (input) {
+      input.style.cssText = 'flex:1;min-width:0;padding:8px 10px;border-radius:8px;border:1px solid rgba(212,175,55,.35);background:rgba(2,18,13,.85);color:#fff;font-size:13px;';
+    }
+    const btnCheck = panel.querySelector('#kmBtnCheckDualSession');
+    if (btnCheck) {
+      btnCheck.style.cssText = 'padding:8px 12px;border-radius:8px;border:0;background:#1d4ed8;color:#fff;font-weight:700;font-size:12px;white-space:nowrap;cursor:pointer;';
+    }
+    const btnKick = panel.querySelector('#kmBtnKickOldDevice');
+    if (btnKick) {
+      btnKick.style.cssText = 'width:100%;margin-top:6px;padding:8px 12px;border-radius:8px;border:0;background:#b91c1c;color:#fff;font-weight:700;font-size:12px;cursor:pointer;';
+    }
+  }
+
+  function lockPanelInPlace() {
+    const panel = document.getElementById('kmDualSessionPanel');
+    if (!panel) return;
+
+    const anchor = findCloudSyncButton();
+    if (!isAdminManageVisible() || !anchor || !anchor.parentElement) {
+      panel.style.display = 'none';
+      return;
+    }
+
+    restylePanel(panel);
+    if (panel.parentElement !== anchor.parentElement || panel.nextElementSibling !== anchor) {
+      anchor.parentElement.insertBefore(panel, anchor);
+    }
+  }
+
+  const mo = new MutationObserver(() => requestAnimationFrame(lockPanelInPlace));
+  if (document.body) {
+    mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
+  }
+  setInterval(lockPanelInPlace, 1500);
+  setTimeout(lockPanelInPlace, 250);
+})();
+</script>
 </body>
 </html>
+
 
 
 
