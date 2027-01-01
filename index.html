@@ -14042,21 +14042,48 @@ window.addEventListener('DOMContentLoaded', () => {
 </script>
 <script id="kmAdminSessionInspector">
 (() => {
-  if (window.__kmAdminSessionInspectorInstalled) return;
-  window.__kmAdminSessionInspectorInstalled = true;
+  if (window.__kmAdminSessionInspectorV2) return;
+  window.__kmAdminSessionInspectorV2 = true;
 
   const SESSION_KEY = 'kumkom_local_session_v1';
   const DEVICE_META_KEY = 'kumkom_device_meta_v1';
+  const ADMIN_FLAG_KEY = 'kumkom_admin_auth_v1';
+
+  function isAdminAuthenticated() {
+    try {
+      const ms = window.memberSystem;
+      if (ms && (ms.isAdmin === true || (ms.currentUser && (ms.currentUser.role === 'admin' || ms.currentUser.isAdmin === true)))) {
+        return true;
+      }
+      if (window.__kmIsAdmin === true) return true;
+      const raw = sessionStorage.getItem(ADMIN_FLAG_KEY);
+      if (!raw) return false;
+      const obj = JSON.parse(raw);
+      return Boolean(obj && obj.ok === true && (Date.now() - Number(obj.ts || 0)) < 1000 * 60 * 60 * 4);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  window.kmSetAdminSession = function kmSetAdminSession(enabled) {
+    try {
+      if (enabled) {
+        sessionStorage.setItem(ADMIN_FLAG_KEY, JSON.stringify({ ok: true, ts: Date.now() }));
+      } else {
+        sessionStorage.removeItem(ADMIN_FLAG_KEY);
+      }
+    } catch (_) {}
+    syncPanelVisibility();
+  };
 
   function getDeviceLabel() {
     try {
       const ua = navigator.userAgent || '';
-      const plat = navigator.platform || '';
       const isMobile = /Android|iPhone|iPad|iPod/i.test(ua);
       const os = /iPhone|iPad|iPod/i.test(ua) ? 'iOS/Safari'
         : /Android/i.test(ua) ? 'Android'
         : /Win/i.test(ua) ? 'Windows'
-        : plat || 'Web';
+        : 'Web';
       return (isMobile ? 'มือถือ ' : 'คอม ') + os;
     } catch (_) {
       return 'Web';
@@ -14082,7 +14109,7 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 
   function getTargetMemberCode() {
-    const input = document.querySelector('#kmDualSessionCodeInput, #adminMemberCodeInput, input[name*="member" i], input[id*="member" i]');
+    const input = document.getElementById('kmDualSessionCodeInput');
     if (input && input.value && input.value.trim()) return input.value.trim();
     return (
       window.currentMemberCode ||
@@ -14099,20 +14126,21 @@ window.addEventListener('DOMContentLoaded', () => {
       cloud.getDoc(ref),
       new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 3000))
     ]);
-    return snap && snap.exists ? (snap.exists() ? snap.data() : null) : null;
+    return snap && snap.exists && snap.exists() ? snap.data() : null;
   }
 
   window.kmInspectDualSessions = async function kmInspectDualSessions(overrideCode) {
+    if (!isAdminAuthenticated()) return null;
     const code = (overrideCode || getTargetMemberCode() || '').trim();
     const box = document.getElementById('kmDualSessionResult');
-    if (!code) return;
+    if (!code) return null;
     const localMeta = getLocalMeta();
 
     let data = null;
     let errMsg = '';
     try {
       data = await fetchMemberDoc(code);
-    } catch (e) {
+    } catch (_) {
       errMsg = 'อ่าน Firestore ไม่สำเร็จ (อาจติดโควตาเต็ม/ออฟไลน์) — แสดงข้อมูลเครื่องนี้แทน';
     }
 
@@ -14163,6 +14191,7 @@ window.addEventListener('DOMContentLoaded', () => {
   };
 
   window.kmKickOldDevice = async function kmKickOldDevice(overrideCode) {
+    if (!isAdminAuthenticated()) return;
     const code = (overrideCode || getTargetMemberCode() || '').trim();
     const box = document.getElementById('kmDualSessionResult');
     if (!code) return;
@@ -14187,7 +14216,7 @@ window.addEventListener('DOMContentLoaded', () => {
           forceLogoutBefore: now,
           kickedAt: now
         }, { merge: true });
-      } catch (e) {
+      } catch (_) {
         if (box) box.innerHTML = `<div style="color:#fca5a5;font-size:12px;">เตะเครื่องเก่าบน Firestore ไม่สำเร็จ (อาจติดโควตาเต็ม)</div>`;
         return;
       }
@@ -14199,73 +14228,118 @@ window.addEventListener('DOMContentLoaded', () => {
     await window.kmInspectDualSessions(code);
   };
 
-  // เก็บประวัติเครื่องเก่าตอน claim เซสชันใหม่
-  const origClaim = window.claimMemberSessionOnLogin;
-  if (typeof origClaim === 'function' && !origClaim.__kmDualWrapped) {
-    const wrapped = async function(memberCode) {
+  // ห่อ verifyMemberSessionOnce ให้เช็ก forceLogoutBefore / kickedSessionId ด้วย
+  const origVerify = window.verifyMemberSessionOnce;
+  if (typeof origVerify === 'function' && !origVerify.__kmForceLogoutWrapped) {
+    const wrappedVerify = async function(memberCode, opts) {
+      const ok = await origVerify.apply(this, arguments);
+      if (!ok) return false;
       const code = String(memberCode || getTargetMemberCode() || '').trim();
-      const cloud = window.__kmCloud;
+      const localSid = localStorage.getItem(SESSION_KEY) || '';
       const meta = getLocalMeta();
-      if (code && cloud && cloud.db && cloud.getDoc && cloud.setDoc) {
-        try {
-          const ref = cloud.doc(cloud.db, 'artifacts', cloud.appId, 'public', 'data', 'members', code);
-          const snap = await cloud.getDoc(ref);
-          const prev = snap && snap.exists && snap.exists() ? (snap.data() || {}) : {};
-          if (prev.activeSessionId && prev.activeSessionId !== meta.sid) {
-            await cloud.setDoc(ref, {
-              previousSessionId: prev.activeSessionId,
-              previousDevice: prev.activeDevice || 'ไม่ระบุ',
-              previousSessionAt: prev.sessionUpdatedAt || Date.now(),
-              activeDevice: meta.device
-            }, { merge: true });
+      try {
+        const data = await fetchMemberDoc(code);
+        if (data && localSid) {
+          if (data.kickedSessionId && data.kickedSessionId === localSid) {
+            localStorage.removeItem(SESSION_KEY);
+            localStorage.setItem('kumkom_session_kicked_v1', String(Date.now()));
+            if (window.memberSystem && typeof window.memberSystem.logout === 'function') {
+              try { window.memberSystem.logout(true); } catch (_) {}
+            }
+            return false;
           }
-        } catch (_) {}
-      }
-      return await origClaim.apply(this, arguments);
+          if (data.forceLogoutBefore && Number(meta.updatedAt || 0) < Number(data.forceLogoutBefore)) {
+            localStorage.removeItem(SESSION_KEY);
+            localStorage.setItem('kumkom_session_kicked_v1', String(Date.now()));
+            if (window.memberSystem && typeof window.memberSystem.logout === 'function') {
+              try { window.memberSystem.logout(true); } catch (_) {}
+            }
+            return false;
+          }
+        }
+      } catch (_) {}
+      return true;
     };
-    wrapped.__kmDualWrapped = true;
-    window.claimMemberSessionOnLogin = wrapped;
+    wrappedVerify.__kmForceLogoutWrapped = true;
+    window.verifyMemberSessionOnce = wrappedVerify;
+  }
+
+  function findAdminHost() {
+    const modals = Array.from(document.querySelectorAll('.modal, .modal-card, [role="dialog"], div, section'));
+    return modals.find((el) => {
+      const t = (el.textContent || '');
+      const hasAdminTitle = t.includes('จัดการสมาชิก เพิ่ม / ลบ (แอดมิน)') || (t.includes('แอดมิน') && t.includes('จัดการสมาชิก'));
+      const hasPasswordField = Boolean(el.querySelector && el.querySelector('input[type="password"]'));
+      return hasAdminTitle && !hasPasswordField && el.offsetHeight > 120;
+    }) || null;
+  }
+
+  function syncPanelVisibility() {
+    const panel = document.getElementById('kmDualSessionPanel');
+    const host = findAdminHost();
+    if (!panel) return;
+    const allowed = isAdminAuthenticated() && Boolean(host);
+    panel.style.display = allowed ? 'block' : 'none';
+    if (allowed && host && panel.parentElement !== host) {
+      host.appendChild(panel);
+    }
   }
 
   function ensureAdminPanel() {
-    if (document.getElementById('kmDualSessionPanel')) return;
-    const targets = Array.from(document.querySelectorAll('div, section, .modal-body, .modal-card'));
-    const host = targets.find((el) => {
-      const t = (el.textContent || '');
-      return t.includes('จัดการสมาชิก') && (t.includes('แอดมิน') || t.includes('ลบ')) && el.offsetHeight > 80;
-    });
-    if (!host) return;
+    if (!document.getElementById('kmDualSessionPanel')) {
+      const panel = document.createElement('div');
+      panel.id = 'kmDualSessionPanel';
+      panel.style.cssText = 'display:none;margin-top:10px;padding:10px;border-radius:10px;background:rgba(2,6,23,.85);border:1px solid rgba(148,163,184,.35);';
+      panel.innerHTML = `
+        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;">
+          <input id="kmDualSessionCodeInput" type="text" value="km588202" placeholder="รหัสสมาชิก เช่น km588202"
+            style="flex:1;min-width:130px;padding:6px 8px;border-radius:6px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:12px;">
+          <button id="kmBtnCheckDualSession" type="button"
+            style="padding:6px 10px;border-radius:6px;border:0;background:#2563eb;color:#fff;font-weight:700;font-size:12px;cursor:pointer;">
+            ตรวจการเข้าระบบ 2 เครื่อง
+          </button>
+          <button id="kmBtnKickOldDevice" type="button"
+            style="padding:6px 10px;border-radius:6px;border:0;background:#dc2626;color:#fff;font-weight:700;font-size:12px;cursor:pointer;">
+            เตะเครื่องเก่าออก
+          </button>
+        </div>
+        <div id="kmDualSessionResult" style="font-size:12px;color:#cbd5e1;">กด "ตรวจการเข้าระบบ 2 เครื่อง" เพื่อดูเครื่องเก่าและเครื่องใหม่</div>
+      `;
+      document.body.appendChild(panel);
+      document.getElementById('kmBtnCheckDualSession').addEventListener('click', () => window.kmInspectDualSessions());
+      document.getElementById('kmBtnKickOldDevice').addEventListener('click', () => window.kmKickOldDevice());
+    }
 
-    const panel = document.createElement('div');
-    panel.id = 'kmDualSessionPanel';
-    panel.style.cssText = 'margin-top:10px;padding:10px;border-radius:10px;background:rgba(2,6,23,.72);border:1px solid rgba(148,163,184,.35);';
-    panel.innerHTML = `
-      <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;">
-        <input id="kmDualSessionCodeInput" type="text" value="km588202" placeholder="รหัสสมาชิก เช่น km588202"
-          style="flex:1;min-width:130px;padding:6px 8px;border-radius:6px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:12px;">
-        <button id="kmBtnCheckDualSession" type="button"
-          style="padding:6px 10px;border-radius:6px;border:0;background:#2563eb;color:#fff;font-weight:700;font-size:12px;cursor:pointer;">
-          ตรวจการเข้าระบบ 2 เครื่อง
-        </button>
-        <button id="kmBtnKickOldDevice" type="button"
-          style="padding:6px 10px;border-radius:6px;border:0;background:#dc2626;color:#fff;font-weight:700;font-size:12px;cursor:pointer;">
-          เตะเครื่องเก่าออก
-        </button>
-      </div>
-      <div id="kmDualSessionResult" style="font-size:12px;color:#cbd5e1;">กด "ตรวจการเข้าระบบ 2 เครื่อง" เพื่อดูเครื่องเก่าและเครื่องใหม่</div>
-    `;
-    host.appendChild(panel);
+    // จับจังหวะเมื่อผู้ใช้กดยืนยันรหัสผ่านแอดมินในโมดอล
+    document.addEventListener('click', (ev) => {
+      const btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+      if (btn) {
+        const txt = (btn.textContent || '').replace(/\s+/g, ' ').trim();
+        const container = btn.closest('.modal, .modal-card, [role="dialog"], div');
+        const hasPwd = Boolean(container && container.querySelector && container.querySelector('input[type="password"]'));
+        if (hasPwd && /ยืนยัน|เข้าสู่ระบบ|ตกลง|login/i.test(txt)) {
+          setTimeout(() => {
+            const stillHasPwd = Boolean(container && container.querySelector && container.querySelector('input[type="password"]'));
+            if (!stillHasPwd) window.kmSetAdminSession(true);
+            else syncPanelVisibility();
+          }, 250);
+        }
+        if (/ออกจากระบบ|logout/i.test(txt)) {
+          setTimeout(() => window.kmSetAdminSession(false), 150);
+        }
+      }
+      setTimeout(syncPanelVisibility, 180);
+    }, true);
 
-    document.getElementById('kmBtnCheckDualSession').addEventListener('click', () => window.kmInspectDualSessions());
-    document.getElementById('kmBtnKickOldDevice').addEventListener('click', () => window.kmKickOldDevice());
+    syncPanelVisibility();
   }
 
-  document.addEventListener('click', () => setTimeout(ensureAdminPanel, 150), true);
-  setTimeout(ensureAdminPanel, 800);
+  setTimeout(ensureAdminPanel, 600);
 })();
 </script>
 </body>
 </html>
+
 
 
 
