@@ -15228,8 +15228,62 @@ import { getApp, getApps } from "https://www.gstatic.com/firebasejs/11.8.1/fireb
   }, true);
 })();
 </script>
+<script id="kmHardAiBoostV16">
+(() => {
+  if (window.__kmHardAiBoostV16) return;
+  window.__kmHardAiBoostV16 = true;
+
+  function isHardMode() {
+    try {
+      const s = (typeof state !== 'undefined' && state && state.aiDifficulty) || localStorage.getItem('kumkom_ai_difficulty_v1') || '';
+      return String(s).toLowerCase() === 'hard';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // บูสต์น้ำหนักเฉพาะโหมดเก่ง (hard) หลังโหลด/อัปเดต auto-tuning โดยไม่แตะ easy/medium
+  function wrapTuning(fnName) {
+    const fn = window[fnName];
+    if (typeof fn !== 'function' || fn.__kmHardWrapped) return;
+    const wrapped = function(...args) {
+      const res = fn.apply(this, args);
+      if (isHardMode() && typeof aiAutoTuningWeights === 'object' && aiAutoTuningWeights) {
+        aiAutoTuningWeights.multiplierBonus = Math.max(Number(aiAutoTuningWeights.multiplierBonus || 1), 1.35);
+        aiAutoTuningWeights.highScoreWeight = Math.max(Number(aiAutoTuningWeights.highScoreWeight || 1), 1.3);
+        aiAutoTuningWeights.endgamePush = Math.max(Number(aiAutoTuningWeights.endgamePush || 1), 1.25);
+      }
+      return res;
+    };
+    wrapped.__kmHardWrapped = true;
+    window[fnName] = wrapped;
+  }
+
+  // ลดการเปลี่ยนเบี้ยสุ่มสี่สุ่มห้าในโหมดเก่ง เมื่อยังมีโอกาสทำแต้ม
+  const origExchange = window.exchangeTiles;
+  if (typeof origExchange === 'function' && !origExchange.__kmHardWrapped) {
+    const wrappedEx = function(...args) {
+      if (isHardMode() && typeof state !== 'undefined' && state && state.turn === 'ai') {
+        const aiScore = Number(state.aiScore || 0);
+        const humanScore = Number(state.humanScore || 0);
+        const bagCount = (state.bag && Array.isArray(state.bag)) ? state.bag.length : 99;
+        if (bagCount <= 12 && aiScore >= humanScore - 25) {
+          return false;
+        }
+      }
+      return origExchange.apply(this, args);
+    };
+    wrappedEx.__kmHardWrapped = true;
+    window.exchangeTiles = wrappedEx;
+  }
+
+  wrapTuning('loadAiAutoTuningWeights');
+  wrapTuning('decayAiAutoTuningWeights');
+})();
+</script>
 </body>
 </html>
+
 
 
 
