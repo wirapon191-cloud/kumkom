@@ -2141,6 +2141,7 @@ function loadCachedBackupBundleToAi() {
       }
     }
   } catch (e) {}
+}
 
 async function syncBackupBundlesToCloud(extraWordsMap = null) {
   const connected = await ensureCloudConnected();
@@ -2247,9 +2248,8 @@ async function loadBackupBundlesFromCloud() {
 }
 
 function subscribeBackupBundlesRealtime() {
-  if (window.__kmBackupSubBound) return;
-  window.__kmBackupSubBound = true;
-  if (window.__kmBackupSubBound) return;
+  if (!cloudReady || !cloudDb || !cloudUser) return;
+  try {
     if (cloudBackupUnsub) cloudBackupUnsub();
     const colRef = collection(cloudDb, 'artifacts', cloudAppId, 'public', 'data', 'backup_bundles');
     cloudBackupUnsub = onSnapshot(colRef, (snap) => {
@@ -2297,6 +2297,8 @@ function subscribeBackupBundlesRealtime() {
         localStorage.setItem(AI_BACKUP_BUNDLE_CACHE_KEY, JSON.stringify({ ...mergedBundle, updatedAt: Date.now() }));
       } catch (e) {}
     }, () => {});
+  } catch (e) {}
+}
 
 const AI_AUTO_TUNING_KEY = 'kumkom_ai_auto_tuning_v2';
 window.cachedAiPenaltyWeights = {
@@ -2482,9 +2484,8 @@ function updateCloudBadgeUI(status) {
 }
 
 function startRealtimeAiLearningListeners() {
-  if (window.__kmAiListenersBound) return;
-  window.__kmAiListenersBound = true;
-  if (window.__kmAiListenersBound) return;
+  if (!cloudReady || !cloudDb || !cloudUser) return;
+  try {
     if (cloudWordsUnsub) cloudWordsUnsub();
     const wordsColRef = collection(cloudDb, 'artifacts', cloudAppId, 'public', 'data', 'global_ai_words');
     cloudWordsUnsub = onSnapshot(wordsColRef, (snap) => {
@@ -2562,6 +2563,7 @@ function startRealtimeAiLearningListeners() {
       list.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
       window.cloudAllWords = list;
     }, () => {});
+  } catch (e) {}
 }
 
 async function initCloudBackend() {
@@ -15500,16 +15502,6 @@ import { getApp, getApps } from "https://www.gstatic.com/firebasejs/11.8.1/fireb
 
   function parseLocalSession() {
     try {
-      const memRaw = localStorage.getItem('kumkom_member_session_v1');
-      if (memRaw && memRaw.trim().startsWith('{')) {
-        const m = JSON.parse(memRaw);
-        const locRaw = localStorage.getItem(SESSION_KEY);
-        const loc = (locRaw && locRaw.trim().startsWith('{')) ? JSON.parse(locRaw) : {};
-        return {
-          code: m.code || m.username || loc.code || '',
-          sessionId: loc.sessionId || m.activeSessionId || m.sessionId || ''
-        };
-      }
       const raw = localStorage.getItem(SESSION_KEY);
       if (!raw) return null;
       if (raw.trim().startsWith('{')) return JSON.parse(raw);
@@ -15549,7 +15541,6 @@ import { getApp, getApps } from "https://www.gstatic.com/firebasejs/11.8.1/fireb
     const sid = obj && (obj.sessionId || obj.activeSessionId || obj.sid || '');
     const code = detectCode(obj);
     if (!code || !sid) return;
-  }
 
     const key = `${code}::${sid}`;
     if (boundKey === key && unsub) return;
@@ -15568,8 +15559,9 @@ import { getApp, getApps } from "https://www.gstatic.com/firebasejs/11.8.1/fireb
           forceKickNow(`รหัส ${code} ถูกยึดเซสชันหรือถูกเตะจากเครื่องอื่น`);
         }
       });
+    } catch (_) {}
+  }
 
-} catch (_) {}
   function lockButtonsIfKicked() {
     if (!kickedLock) return;
     document.querySelectorAll('button').forEach((btn) => {
@@ -15584,36 +15576,12 @@ import { getApp, getApps } from "https://www.gstatic.com/firebasejs/11.8.1/fireb
 
   window.addEventListener('km:cloud-ready', bindSnapshot);
   setInterval(() => {
-      if (document.visibilityState === 'visible') { bindSnapshot(); }
-      lockButtonsIfKicked();
-    }, 15000);
+    bindSnapshot();
+    lockButtonsIfKicked();
+  }, 4000);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') bindSnapshot();
   });
-});</script>
-<script id="kmReadsCacheGuard">
-(() => {
-  if (window.__kmReadsCacheGuard) return;
-  window.__kmReadsCacheGuard = true;
-  const TTL_MS = 60000;
-  const cache = new Map();
-  function install() {
-    const c = window.__kmCloud;
-    if (!c || typeof c.getDocs !== 'function' || c.__kmCached) return;
-    const origGetDocs = c.getDocs.bind(c);
-    c.getDocs = async function(ref) {
-      const key = (ref && (ref.path || (ref._key && ref._key.path && ref._key.path.canonicalString && ref._key.path.canonicalString()))) || String(ref);
-      const now = Date.now();
-      const hit = cache.get(key);
-      if (hit && (now - hit.ts) < TTL_MS) return hit.snap;
-      const snap = await origGetDocs(ref);
-      cache.set(key, { ts: now, snap });
-      return snap;
-    };
-    c.__kmCached = true;
-  }
-  window.addEventListener('km-cloud-ready', install);
-  setTimeout(install, 500);
 })();
 </script>
 </body>
