@@ -14778,8 +14778,98 @@ window.addEventListener('DOMContentLoaded', () => {
   setTimeout(ensureScanButton, 500);
 })();
 </script>
+<script id="kmSessionDiagV8">
+(() => {
+  if (window.__kmSessionDiagV8) return;
+  window.__kmSessionDiagV8 = true;
+
+  function ensureDiagControls() {
+    const panel = document.getElementById('kmDualSessionPanel');
+    const scanBtn = document.getElementById('kmBtnScanAllDual');
+    if (!panel || document.getElementById('kmBtnClaimTestSession')) return;
+
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:6px;margin-top:6px;';
+
+    const btnClaim = document.createElement('button');
+    btnClaim.id = 'kmBtnClaimTestSession';
+    btnClaim.type = 'button';
+    btnClaim.textContent = 'ยึด Session เครื่องนี้ (เทสต์)';
+    btnClaim.style.cssText = 'flex:1;padding:7px 10px;border-radius:8px;border:0;background:#7c3aed;color:#fff;font-weight:700;font-size:12px;cursor:pointer;';
+
+    const btnDiag = document.createElement('button');
+    btnDiag.id = 'kmBtnCloudDiag';
+    btnDiag.type = 'button';
+    btnDiag.textContent = 'เช็ก Cloud/โควตา';
+    btnDiag.style.cssText = 'padding:7px 10px;border-radius:8px;border:0;background:#334155;color:#fff;font-weight:700;font-size:12px;cursor:pointer;';
+
+    row.appendChild(btnClaim);
+    row.appendChild(btnDiag);
+
+    if (scanBtn && scanBtn.parentElement) {
+      scanBtn.insertAdjacentElement('afterend', row);
+    } else {
+      panel.appendChild(row);
+    }
+
+    btnDiag.addEventListener('click', async () => {
+      const box = document.getElementById('kmDualSessionResult');
+      const code = (document.getElementById('kmDualSessionCodeInput')?.value || 'km588202').trim();
+      const cloud = window.__kmCloud;
+      if (!cloud || !cloud.db || !cloud.getDoc) {
+        if (box) box.innerHTML = '<div style="color:#fca5a5;">ไม่พบ window.__kmCloud (ตรวจว่า Firebase โหลดครบไหม)</div>';
+        return;
+      }
+      try {
+        const ref = cloud.doc(cloud.db, 'artifacts', cloud.appId, 'public', 'data', 'members', code);
+        const snap = await Promise.race([
+          cloud.getDoc(ref),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('timeout/quota')), 3500))
+        ]);
+        const exists = Boolean(snap && snap.exists && snap.exists());
+        const d = exists ? snap.data() : null;
+        if (box) {
+          box.innerHTML = `<div style="font-size:12px;color:#e2e8f0;">
+            <b>Cloud OK</b> | exists=${exists}<br>
+            activeSessionId: <code>${d?.activeSessionId || '-'}</code><br>
+            previousSessionId: <code>${d?.previousSessionId || '-'}</code><br>
+            forceLogoutBefore: <code>${d?.forceLogoutBefore || '-'}</code>
+          </div>`;
+        }
+      } catch (e) {
+        if (box) {
+          box.innerHTML = `<div style="color:#fca5a5;font-size:12px;">อ่าน ${code} ไม่สำเร็จ: <code>${String(e?.message || e)}</code> (มักเป็นโควตา Firestore เต็ม)</div>`;
+        }
+      }
+    });
+
+    btnClaim.addEventListener('click', async () => {
+      const box = document.getElementById('kmDualSessionResult');
+      const code = (document.getElementById('kmDualSessionCodeInput')?.value || 'km588202').trim();
+      if (typeof window.claimMemberSessionOnLogin !== 'function') {
+        if (box) box.innerHTML = '<div style="color:#fca5a5;">ไม่พบ claimMemberSessionOnLogin</div>';
+        return;
+      }
+      try {
+        const sid = await window.claimMemberSessionOnLogin(code);
+        if (box) {
+          box.innerHTML = `<div style="color:#34d399;font-size:12px;">บันทึก session ของ ${code} แล้ว: <code>${sid || 'local-only'}</code></div>`;
+        }
+      } catch (e) {
+        if (box) {
+          box.innerHTML = `<div style="color:#fca5a5;font-size:12px;">เขียน session ไม่สำเร็จ: <code>${String(e?.message || e)}</code></div>`;
+        }
+      }
+    });
+  }
+
+  setInterval(ensureDiagControls, 1500);
+  setTimeout(ensureDiagControls, 500);
+})();
+</script>
 </body>
 </html>
+
 
 
 
