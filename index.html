@@ -14530,8 +14530,90 @@ window.addEventListener('DOMContentLoaded', () => {
   setTimeout(lockPanelInPlace, 250);
 })();
 </script>
+<script id="kmAdminClickStabilityV6">
+(() => {
+  if (window.__kmAdminClickStabilityV6) return;
+  window.__kmAdminClickStabilityV6 = true;
+
+  let isInteracting = false;
+  let lastMoveAt = 0;
+
+  // ปิด interval เก่าที่คอยย้ายซ้ำถ้ามี reference บน window
+  try {
+    if (window.__kmPanelTimer) clearInterval(window.__kmPanelTimer);
+  } catch (_) {}
+
+  document.addEventListener('pointerdown', (ev) => {
+    const panel = document.getElementById('kmDualSessionPanel');
+    if (panel && panel.contains(ev.target)) {
+      isInteracting = true;
+    }
+  }, true);
+
+  ['pointerup', 'pointercancel', 'touchend', 'click'].forEach((evt) => {
+    document.addEventListener(evt, () => {
+      setTimeout(() => { isInteracting = false; }, 350);
+    }, true);
+  });
+
+  // กันปุ่มในแผงแอดมินไม่ให้ event ทะลุไปปุ่มเกมด้านหลัง
+  const panel = document.getElementById('kmDualSessionPanel');
+  if (panel) {
+    ['click', 'mousedown', 'mouseup', 'touchstart', 'touchend'].forEach((evt) => {
+      panel.addEventListener(evt, (ev) => {
+        ev.stopPropagation();
+      }, false);
+    });
+  }
+
+  function findCloudSyncBtn() {
+    const els = Array.from(document.querySelectorAll('button, [role="button"], div'));
+    return els.find((el) => {
+      const txt = (el.innerText || '').replace(/\s+/g, ' ').trim();
+      if (!txt.includes('ดึงรหัสผ่านจากคลาวด์')) return false;
+      const r = el.getBoundingClientRect();
+      return el.offsetParent !== null && r.width > 140 && r.height >= 30 && r.height <= 95;
+    }) || null;
+  }
+
+  function safePlaceOnce() {
+    if (isInteracting) return;
+    const now = Date.now();
+    if (now - lastMoveAt < 1200) return;
+
+    const pEl = document.getElementById('kmDualSessionPanel');
+    if (!pEl) return;
+
+    const anchor = findCloudSyncBtn();
+    const t = (document.body && document.body.innerText) || '';
+    const onAdmin = (/จัดการสมาชิก\s*\(\d+\s*คน\)/.test(t) || t.includes('เพิ่มสมาชิกใหม่')) && Boolean(anchor && anchor.parentElement);
+
+    if (!onAdmin) {
+      pEl.style.display = 'none';
+      return;
+    }
+
+    pEl.style.display = 'block';
+    pEl.style.position = 'static';
+    pEl.style.zIndex = 'auto';
+    pEl.style.pointerEvents = 'auto';
+    pEl.style.touchAction = 'manipulation';
+
+    if (pEl.parentElement !== anchor.parentElement || pEl.nextElementSibling !== anchor) {
+      anchor.parentElement.insertBefore(pEl, anchor);
+      lastMoveAt = now;
+    }
+  }
+
+  // เรียกเฉพาะตอนเปิดหน้า/เปลี่ยนขนาดจอ ไม่ผูกกับทุกการกลายพันธุ์ของ DOM
+  window.addEventListener('resize', () => setTimeout(safePlaceOnce, 200));
+  window.__kmPanelTimer = setInterval(safePlaceOnce, 2500);
+  setTimeout(safePlaceOnce, 400);
+})();
+</script>
 </body>
 </html>
+
 
 
 
