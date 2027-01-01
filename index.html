@@ -13867,8 +13867,124 @@ window.addEventListener('DOMContentLoaded', () => {
   }, true);
 })();
 </script>
+<script id="kmSessionAndStartGuard">
+(() => {
+  if (window.__kmSessionGuardInstalled) return;
+  window.__kmSessionGuardInstalled = true;
+
+  const SESSION_KEY = 'kumkom_local_session_v1';
+  let lastVerifyAt = 0;
+
+  function getOrCreateLocalSessionId() {
+    let sid = localStorage.getItem(SESSION_KEY);
+    if (!sid) {
+      sid = 's_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+      localStorage.setItem(SESSION_KEY, sid);
+    }
+    return sid;
+  }
+
+  function forceKickOldDevice(reason = 'บัญชีนี้ถูกใช้งานบนอุปกรณ์อื่นแล้ว') {
+    localStorage.removeItem(SESSION_KEY);
+    try {
+      document.querySelectorAll('[data-online-action], .btn-confirm-move, #btnConfirmMove').forEach((el) => {
+        el.disabled = true;
+        el.classList.add('opacity-50', 'pointer-events-none');
+      });
+    } catch (_) {}
+    if (window.memberSystem && typeof window.memberSystem.logout === 'function') {
+      try { window.memberSystem.logout(true); } catch (_) {}
+    }
+    if (typeof window.showToast === 'function') {
+      window.showToast(reason, false);
+    } else {
+      alert(reason);
+    }
+  }
+
+  window.claimMemberSessionOnLogin = async function claimMemberSessionOnLogin(memberCode) {
+    const cloud = window.__kmCloud;
+    if (!cloud || !cloud.db || !memberCode) return null;
+    const sid = 's_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+    localStorage.setItem(SESSION_KEY, sid);
+    const ref = cloud.doc(cloud.db, 'artifacts', cloud.appId, 'public', 'data', 'members', String(memberCode));
+    await cloud.setDoc(ref, { activeSessionId: sid, sessionUpdatedAt: Date.now() }, { merge: true });
+    lastVerifyAt = Date.now();
+    return sid;
+  };
+
+  window.verifyMemberSessionOnce = async function verifyMemberSessionOnce(memberCode, { minIntervalMs = 5000 } = {}) {
+    const now = Date.now();
+    if (now - lastVerifyAt < minIntervalMs) return true;
+    const cloud = window.__kmCloud;
+    if (!cloud || !cloud.db || !memberCode) return false;
+
+    const localSid = getOrCreateLocalSessionId();
+    const ref = cloud.doc(cloud.db, 'artifacts', cloud.appId, 'public', 'data', 'members', String(memberCode));
+    const snap = await cloud.getDoc(ref);
+    lastVerifyAt = Date.now();
+
+    if (!snap || !snap.exists()) {
+      forceKickOldDevice('ไม่พบสิทธิ์สมาชิกนี้ในระบบแล้ว');
+      return false;
+    }
+    const data = snap.data() || {};
+    if (data.active === false) {
+      forceKickOldDevice('สิทธิ์สมาชิกนี้ถูกปิดใช้งานแล้ว');
+      return false;
+    }
+    if (data.activeSessionId && data.activeSessionId !== localSid) {
+      forceKickOldDevice('มีการล็อกอินรหัสนี้จากเครื่องอื่น เครื่องนี้จึงถูกตัดสิทธิ์');
+      return false;
+    }
+    return true;
+  };
+
+  window.guardBeforeOnlineAction = async function guardBeforeOnlineAction(memberCode) {
+    return await window.verifyMemberSessionOnce(memberCode, { minIntervalMs: 1500 });
+  };
+
+  document.addEventListener('visibilitychange', () => {
+    const code = window.currentMemberCode || (window.memberSystem && window.memberSystem.currentUser && window.memberSystem.currentUser.username) || '';
+    if (document.visibilityState === 'visible' && code) {
+      window.verifyMemberSessionOnce(code, { minIntervalMs: 15000 }).catch(() => {});
+    }
+  });
+
+  function isStartGameTarget(el) {
+    if (!el || !el.closest) return false;
+    const btn = el.closest('button, [role="button"], .btn, [data-action]');
+    if (!btn) return false;
+    const id = (btn.id || '').toLowerCase();
+    const act = (btn.getAttribute('data-action') || '').toLowerCase();
+    const txt = (btn.textContent || '').replace(/\s+/g, ' ').trim();
+    return /start|new-?game|begin/.test(id) || /start|new-?game|begin/.test(act) || txt.includes('เริ่มเกม');
+  }
+
+  document.addEventListener('click', async (ev) => {
+    const btn = ev.target && ev.target.closest ? ev.target.closest('button, [role="button"], .btn, [data-action]') : null;
+    if (!btn || !isStartGameTarget(btn)) return;
+    if (btn.dataset.kmBypassOnce === '1') {
+      delete btn.dataset.kmBypassOnce;
+      return;
+    }
+    const code = window.currentMemberCode || (window.memberSystem && window.memberSystem.currentUser && window.memberSystem.currentUser.username) || '';
+    if (!code) return;
+
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+
+    const ok = await window.guardBeforeOnlineAction(code);
+    if (!ok) return;
+
+    btn.dataset.kmBypassOnce = '1';
+    btn.click();
+  }, true);
+})();
+</script>
 </body>
 </html>
+
 
 
 
