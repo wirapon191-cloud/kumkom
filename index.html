@@ -15568,6 +15568,7 @@ import { getApp, getApps } from "https://www.gstatic.com/firebasejs/11.8.1/fireb
         }
       });
 
+} catch (_) {}
   function lockButtonsIfKicked() {
     if (!kickedLock) return;
     document.querySelectorAll('button').forEach((btn) => {
@@ -15588,8 +15589,7 @@ import { getApp, getApps } from "https://www.gstatic.com/firebasejs/11.8.1/fireb
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') bindSnapshot();
   });
-})();
-</script>
+});</script>
 <script id="kmReadsCacheGuard">
 (() => {
   if (window.__kmReadsCacheGuard) return;
