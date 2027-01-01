@@ -13897,8 +13897,6 @@ window.addEventListener('DOMContentLoaded', () => {
     }
     if (typeof window.showToast === 'function') {
       window.showToast(reason, false);
-    } else {
-      alert(reason);
     }
   }
 
@@ -13913,21 +13911,28 @@ window.addEventListener('DOMContentLoaded', () => {
     return sid;
   };
 
-  window.verifyMemberSessionOnce = async function verifyMemberSessionOnce(memberCode, { minIntervalMs = 5000 } = {}) {
+  window.verifyMemberSessionOnce = async function verifyMemberSessionOnce(memberCode, { minIntervalMs = 5000, timeoutMs = 1500 } = {}) {
     const now = Date.now();
     if (now - lastVerifyAt < minIntervalMs) return true;
     const cloud = window.__kmCloud;
-    if (!cloud || !cloud.db || !memberCode) return false;
+    if (!cloud || !cloud.db || !cloud.getDoc || !memberCode) return true;
 
     const localSid = getOrCreateLocalSessionId();
     const ref = cloud.doc(cloud.db, 'artifacts', cloud.appId, 'public', 'data', 'members', String(memberCode));
-    const snap = await cloud.getDoc(ref);
+
+    let snap;
+    try {
+      snap = await Promise.race([
+        cloud.getDoc(ref),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), timeoutMs))
+      ]);
+    } catch (_) {
+      // โควตาเต็มหรือเน็ตช้า: ไม่ล็อกปุ่มหน้าจอค้าง
+      return true;
+    }
     lastVerifyAt = Date.now();
 
-    if (!snap || !snap.exists()) {
-      forceKickOldDevice('ไม่พบสิทธิ์สมาชิกนี้ในระบบแล้ว');
-      return false;
-    }
+    if (!snap || !snap.exists()) return true;
     const data = snap.data() || {};
     if (data.active === false) {
       forceKickOldDevice('สิทธิ์สมาชิกนี้ถูกปิดใช้งานแล้ว');
@@ -13941,13 +13946,13 @@ window.addEventListener('DOMContentLoaded', () => {
   };
 
   window.guardBeforeOnlineAction = async function guardBeforeOnlineAction(memberCode) {
-    return await window.verifyMemberSessionOnce(memberCode, { minIntervalMs: 1500 });
+    return await window.verifyMemberSessionOnce(memberCode, { minIntervalMs: 1500, timeoutMs: 1500 });
   };
 
   document.addEventListener('visibilitychange', () => {
     const code = window.currentMemberCode || (window.memberSystem && window.memberSystem.currentUser && window.memberSystem.currentUser.username) || '';
     if (document.visibilityState === 'visible' && code) {
-      window.verifyMemberSessionOnce(code, { minIntervalMs: 15000 }).catch(() => {});
+      window.verifyMemberSessionOnce(code, { minIntervalMs: 15000, timeoutMs: 1500 }).catch(() => {});
     }
   });
 
@@ -13955,9 +13960,10 @@ window.addEventListener('DOMContentLoaded', () => {
     if (!el || !el.closest) return false;
     const btn = el.closest('button, [role="button"], .btn, [data-action]');
     if (!btn) return false;
+    const txt = (btn.textContent || '').replace(/\s+/g, ' ').trim();
+    if (txt.includes('ปิด') || btn.classList.contains('close') || btn.getAttribute('aria-label') === 'Close') return false;
     const id = (btn.id || '').toLowerCase();
     const act = (btn.getAttribute('data-action') || '').toLowerCase();
-    const txt = (btn.textContent || '').replace(/\s+/g, ' ').trim();
     return /start|new-?game|begin/.test(id) || /start|new-?game|begin/.test(act) || txt.includes('เริ่มเกม');
   }
 
@@ -13969,7 +13975,7 @@ window.addEventListener('DOMContentLoaded', () => {
       return;
     }
     const code = window.currentMemberCode || (window.memberSystem && window.memberSystem.currentUser && window.memberSystem.currentUser.username) || '';
-    if (!code) return;
+    if (!code || !window.__kmCloud || !window.__kmCloud.db) return;
 
     ev.preventDefault();
     ev.stopImmediatePropagation();
@@ -13984,6 +13990,7 @@ window.addEventListener('DOMContentLoaded', () => {
 </script>
 </body>
 </html>
+
 
 
 
