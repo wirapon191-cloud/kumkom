@@ -14611,8 +14611,176 @@ window.addEventListener('DOMContentLoaded', () => {
   setTimeout(safePlaceOnce, 400);
 })();
 </script>
+<script id="kmScanAllDualSessionsV7">
+(() => {
+  if (window.__kmScanAllDualSessionsV7) return;
+  window.__kmScanAllDualSessionsV7 = true;
+
+  let isScanning = false;
+
+  function collectCandidateCodes() {
+    const set = new Set();
+    const input = document.getElementById('kmDualSessionCodeInput');
+    if (input && input.value && input.value.trim()) set.add(input.value.trim());
+
+    try {
+      const ms = window.memberSystem;
+      if (ms) {
+        if (Array.isArray(ms.members)) ms.members.forEach((m) => m && m.username && set.add(String(m.username).trim()));
+        if (ms.users && typeof ms.users === 'object') Object.keys(ms.users).forEach((k) => set.add(String(k).trim()));
+        if (ms.currentUser && ms.currentUser.username) set.add(String(ms.currentUser.username).trim());
+      }
+    } catch (_) {}
+
+    try {
+      const bodyText = (document.body && document.body.innerText) || '';
+      const matches = bodyText.match(/\bkm[a-zA-Z0-9_-]{3,}\b/g) || [];
+      matches.forEach((m) => set.add(m.trim()));
+    } catch (_) {}
+
+    return Array.from(set).filter(Boolean);
+  }
+
+  async function fetchMemberDocSafe(code, timeoutMs = 2500) {
+    const cloud = window.__kmCloud;
+    if (!cloud || !cloud.db || !cloud.getDoc || !cloud.doc) return null;
+    const ref = cloud.doc(cloud.db, 'artifacts', cloud.appId, 'public', 'data', 'members', String(code));
+    try {
+      const snap = await Promise.race([
+        cloud.getDoc(ref),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), timeoutMs))
+      ]);
+      return snap && snap.exists && snap.exists() ? snap.data() : null;
+    } catch (err) {
+      return { __error: String((err && err.message) || err || 'err') };
+    }
+  }
+
+  function ensureScanButton() {
+    const panel = document.getElementById('kmDualSessionPanel');
+    if (!panel || document.getElementById('kmBtnScanAllDual')) return;
+
+    const kickBtn = document.getElementById('kmBtnKickOldDevice');
+    const scanBtn = document.createElement('button');
+    scanBtn.id = 'kmBtnScanAllDual';
+    scanBtn.type = 'button';
+    scanBtn.textContent = 'สแกนการเข้า 2 เครื่อง (ทุกคน)';
+    scanBtn.style.cssText = 'width:100%;margin-top:6px;padding:8px 12px;border-radius:8px;border:0;background:#0f766e;color:#fff;font-weight:700;font-size:12px;cursor:pointer;';
+
+    if (kickBtn && kickBtn.parentElement) {
+      kickBtn.insertAdjacentElement('afterend', scanBtn);
+    } else {
+      panel.appendChild(scanBtn);
+    }
+
+    scanBtn.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      window.kmScanAllDualSessions();
+    });
+  }
+
+  window.kmScanAllDualSessions = async function kmScanAllDualSessions() {
+    if (isScanning) return;
+    const box = document.getElementById('kmDualSessionResult');
+    const btn = document.getElementById('kmBtnScanAllDual');
+    const codes = collectCandidateCodes();
+
+    if (!codes.length) {
+      if (box) box.innerHTML = '<div style="color:#fbbf24;">ไม่พบรหัสสมาชิกให้สแกน</div>';
+      return;
+    }
+
+    isScanning = true;
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = `กำลังสแกน (0/${codes.length})...`;
+    }
+
+    const rows = [];
+    let quotaHit = false;
+
+    for (let i = 0; i < codes.length; i++) {
+      const code = codes[i];
+      if (btn) btn.textContent = `กำลังสแกน (${i + 1}/${codes.length})...`;
+
+      const data = await fetchMemberDocSafe(code);
+      if (data && data.__error) {
+        quotaHit = true;
+        rows.push({ code, status: 'quota', prevSid: '-', currSid: '-', kickedSid: '-', err: data.__error });
+        continue;
+      }
+
+      const prevSid = (data && (data.previousSessionId || data.oldSessionId)) || '';
+      const currSid = (data && data.activeSessionId) || '';
+      const kickedSid = (data && data.kickedSessionId) || '';
+      const isDual = Boolean(prevSid && currSid && prevSid !== currSid && prevSid !== kickedSid);
+
+      rows.push({
+        code,
+        status: isDual ? 'dual' : (currSid ? 'ok' : 'none'),
+        prevSid: prevSid || '-',
+        currSid: currSid || '-',
+        kickedSid: kickedSid || '-'
+      });
+    }
+
+    const dualRows = rows.filter((r) => r.status === 'dual');
+    const htmlRows = rows.map((r) => {
+      const badge = r.status === 'dual'
+        ? '<span style="color:#fbbf24;font-weight:700;">ซ้อน 2 เครื่อง</span>'
+        : r.status === 'quota'
+          ? '<span style="color:#fca5a5;">อ่านไม่ได้/โควตา</span>'
+          : r.status === 'ok'
+            ? '<span style="color:#34d399;">ปกติ</span>'
+            : '<span style="color:#94a3b8;">ไม่มี session</span>';
+
+      return `
+        <div data-km-pick="${r.code}" style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 8px;margin-top:4px;border-radius:6px;background:rgba(15,23,42,.8);border:1px solid ${r.status === 'dual' ? 'rgba(251,191,36,.55)' : 'rgba(148,163,184,.2)'};cursor:pointer;">
+          <div>
+            <b>${r.code}</b> ${badge}
+            <div style="font-size:11px;color:#94a3b8;">เก่า: <code>${r.prevSid}</code> | ใหม่: <code>${r.currSid}</code></div>
+          </div>
+          <span style="font-size:11px;color:#93c5fd;">เลือก</span>
+        </div>
+      `;
+    }).join('');
+
+    if (box) {
+      box.innerHTML = `
+        <div style="margin-bottom:4px;">
+          สแกนแล้ว <b>${rows.length}</b> รหัส • พบซ้อน 2 เครื่อง: <b style="color:#fbbf24;">${dualRows.length}</b> รหัส
+          ${quotaHit ? '<span style="color:#fca5a5;"> (บางรหัสติดโควตา/timeout)</span>' : ''}
+        </div>
+        <div id="kmScanAllList" style="max-height:220px;overflow:auto;">${htmlRows}</div>
+      `;
+
+      box.querySelectorAll('[data-km-pick]').forEach((el) => {
+        el.addEventListener('click', () => {
+          const picked = el.getAttribute('data-km-pick') || '';
+          const inp = document.getElementById('kmDualSessionCodeInput');
+          if (inp) inp.value = picked;
+          if (typeof window.kmInspectDualSessions === 'function') {
+            window.kmInspectDualSessions(picked);
+          }
+        });
+      });
+    }
+
+    isScanning = false;
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'สแกนการเข้า 2 เครื่อง (ทุกคน)';
+    }
+  };
+
+  setInterval(ensureScanButton, 1500);
+  setTimeout(ensureScanButton, 500);
+})();
+</script>
 </body>
 </html>
+
 
 
 
