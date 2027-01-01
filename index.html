@@ -2248,6 +2248,10 @@ async function loadBackupBundlesFromCloud() {
 }
 
 function subscribeBackupBundlesRealtime() {
+  if (window.__kmBackupSubBound) return;
+  window.__kmBackupSubBound = true;
+  if (window.__kmBackupSubBound) return;
+  window.__kmBackupSubBound = true;
   if (!cloudReady || !cloudDb || !cloudUser) return;
   try {
     if (cloudBackupUnsub) cloudBackupUnsub();
@@ -2484,6 +2488,10 @@ function updateCloudBadgeUI(status) {
 }
 
 function startRealtimeAiLearningListeners() {
+  if (window.__kmAiListenersBound) return;
+  window.__kmAiListenersBound = true;
+  if (window.__kmAiListenersBound) return;
+  window.__kmAiListenersBound = true;
   if (!cloudReady || !cloudDb || !cloudUser) return;
   try {
     if (cloudWordsUnsub) cloudWordsUnsub();
@@ -15586,9 +15594,9 @@ import { getApp, getApps } from "https://www.gstatic.com/firebasejs/11.8.1/fireb
 
   window.addEventListener('km:cloud-ready', bindSnapshot);
   setInterval(() => {
-    bindSnapshot();
-    lockButtonsIfKicked();
-  }, 4000);
+      if (document.visibilityState === 'visible') { bindSnapshot(); }
+      lockButtonsIfKicked();
+    }, 15000);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') bindSnapshot();
   });
