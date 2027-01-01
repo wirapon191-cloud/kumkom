@@ -14401,8 +14401,60 @@ window.addEventListener('DOMContentLoaded', () => {
   setTimeout(syncAdminDualPanel, 400);
 })();
 </script>
+<script id="kmAdminPanelAboveCloudSyncV4">
+(() => {
+  if (window.__kmAdminPanelAboveCloudSyncV4) return;
+  window.__kmAdminPanelAboveCloudSyncV4 = true;
+
+  function findCloudSyncAnchor() {
+    const candidates = Array.from(document.querySelectorAll('button, [role="button"], a, div'));
+    return candidates.find((el) => {
+      const txt = (el.innerText || '').replace(/\s+/g, ' ').trim();
+      if (!txt.includes('ดึงรหัสผ่านจากคลาวด์')) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 120 && r.height >= 28 && r.height <= 90;
+    }) || null;
+  }
+
+  function hasAdminManageUI() {
+    const t = (document.body && document.body.innerText) || '';
+    return (/จัดการสมาชิก\s*\(\d+\s*คน\)/.test(t) || t.includes('เพิ่มสมาชิกใหม่')) && t.includes('ดึงรหัสผ่านจากคลาวด์');
+  }
+
+  function placePanelAboveCloudSync() {
+    const panel = document.getElementById('kmDualSessionPanel');
+    if (!panel) return;
+
+    const anchor = findCloudSyncAnchor();
+    const active = hasAdminManageUI() && Boolean(anchor && anchor.parentElement);
+
+    if (!active) {
+      panel.style.display = 'none';
+      return;
+    }
+
+    panel.style.display = 'block';
+    panel.style.boxSizing = 'border-box';
+    panel.style.width = '100%';
+    panel.style.maxWidth = '100%';
+    panel.style.margin = '0 0 10px 0';
+
+    if (panel.nextElementSibling !== anchor || panel.parentElement !== anchor.parentElement) {
+      anchor.parentElement.insertBefore(panel, anchor);
+    }
+  }
+
+  const mo = new MutationObserver(() => setTimeout(placePanelAboveCloudSync, 50));
+  if (document.body) {
+    mo.observe(document.body, { childList: true, subtree: true });
+  }
+  setInterval(placePanelAboveCloudSync, 1200);
+  setTimeout(placePanelAboveCloudSync, 300);
+})();
+</script>
 </body>
 </html>
+
 
 
 
