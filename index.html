@@ -2297,8 +2297,6 @@ function subscribeBackupBundlesRealtime() {
         localStorage.setItem(AI_BACKUP_BUNDLE_CACHE_KEY, JSON.stringify({ ...mergedBundle, updatedAt: Date.now() }));
       } catch (e) {}
     }, () => {});
-  } catch (e) {}
-}
 
 const AI_AUTO_TUNING_KEY = 'kumkom_ai_auto_tuning_v2';
 window.cachedAiPenaltyWeights = {
