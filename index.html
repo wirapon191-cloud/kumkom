@@ -15502,6 +15502,16 @@ import { getApp, getApps } from "https://www.gstatic.com/firebasejs/11.8.1/fireb
 
   function parseLocalSession() {
     try {
+      const memRaw = localStorage.getItem('kumkom_member_session_v1');
+      if (memRaw && memRaw.trim().startsWith('{')) {
+        const m = JSON.parse(memRaw);
+        const locRaw = localStorage.getItem(SESSION_KEY);
+        const loc = (locRaw && locRaw.trim().startsWith('{')) ? JSON.parse(locRaw) : {};
+        return {
+          code: m.code || m.username || loc.code || '',
+          sessionId: loc.sessionId || m.activeSessionId || m.sessionId || ''
+        };
+      }
       const raw = localStorage.getItem(SESSION_KEY);
       if (!raw) return null;
       if (raw.trim().startsWith('{')) return JSON.parse(raw);
@@ -15582,6 +15592,31 @@ import { getApp, getApps } from "https://www.gstatic.com/firebasejs/11.8.1/fireb
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') bindSnapshot();
   });
+})();
+</script>
+<script id="kmReadsCacheGuard">
+(() => {
+  if (window.__kmReadsCacheGuard) return;
+  window.__kmReadsCacheGuard = true;
+  const TTL_MS = 60000;
+  const cache = new Map();
+  function install() {
+    const c = window.__kmCloud;
+    if (!c || typeof c.getDocs !== 'function' || c.__kmCached) return;
+    const origGetDocs = c.getDocs.bind(c);
+    c.getDocs = async function(ref) {
+      const key = (ref && (ref.path || (ref._key && ref._key.path && ref._key.path.canonicalString && ref._key.path.canonicalString()))) || String(ref);
+      const now = Date.now();
+      const hit = cache.get(key);
+      if (hit && (now - hit.ts) < TTL_MS) return hit.snap;
+      const snap = await origGetDocs(ref);
+      cache.set(key, { ts: now, snap });
+      return snap;
+    };
+    c.__kmCached = true;
+  }
+  window.addEventListener('km-cloud-ready', install);
+  setTimeout(install, 500);
 })();
 </script>
 </body>
