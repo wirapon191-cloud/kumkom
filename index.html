@@ -15381,8 +15381,118 @@ import { getApp, getApps } from "https://www.gstatic.com/firebasejs/11.8.1/fireb
   });
 })();
 </script>
+<script id="kmDualScanFixV18">
+(() => {
+  if (window.__kmDualScanFixV18) return;
+  window.__kmDualScanFixV18 = true;
+
+  function pickSessionId(data) {
+    if (!data || typeof data !== 'object') return '';
+    return String(
+      data.activeSessionId ||
+      data.sessionId ||
+      data.sid ||
+      (data.session && data.session.sessionId) ||
+      ''
+    ).trim();
+  }
+
+  function patchScanResultText() {
+    const box = document.getElementById('kmDualSessionResults');
+    if (!box) return;
+    const raw = box.innerHTML || '';
+    if (!raw.includes('ไม่มี session') && !raw.includes('พบซ้อน 2 เครื่อง: 0')) return;
+
+    const cloud = window.__kmCloud;
+    if (!cloud || !cloud.db || !cloud.doc || !cloud.getDoc) return;
+
+    const codes = Array.from(new Set(
+      (box.textContent || '').match(/\bkm[a-zA-Z0-9_-]{3,}\b/g) || []
+    ));
+    if (!codes.length) return;
+
+    (async () => {
+      const found = [];
+      for (const code of codes.slice(0, 25)) {
+        try {
+          const ref = cloud.doc(cloud.db, 'artifacts', cloud.appId, 'public', 'data', 'members', code);
+          const snap = await Promise.race([
+            cloud.getDoc(ref),
+            new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 2500))
+          ]);
+          if (snap && snap.exists && snap.exists()) {
+            const d = snap.data() || {};
+            const sid = pickSessionId(d);
+            const updatedAt = Number(d.sessionUpdatedAt || d.lastLoginAt || 0);
+            if (sid) found.push({ code, sid, updatedAt });
+          }
+        } catch (_) {}
+      }
+      if (!found.length) return;
+      const note = found.map(x => `${x.code}: ${x.sid}`).join(' | ');
+      const banner = document.createElement('div');
+      banner.style.cssText = 'margin-top:6px;padding:6px 8px;border-radius:6px;background:rgba(16,185,129,0.14);color:#a7f3d0;font-size:11px;';
+      banner.textContent = `ยืนยัน session จาก Firestore (${found.length} รหัส): ${note}`;
+      box.prepend(banner);
+    })();
+  }
+
+  document.addEventListener('click', (ev) => {
+    const btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+    if (!btn) return;
+    const txt = (btn.textContent || '').trim();
+    if (/สแกนการเข้า 2 เครื่อง|ตรวจการเข้าระบบ 2 เครื่อง/.test(txt)) {
+      setTimeout(patchScanResultText, 900);
+      setTimeout(patchScanResultText, 2400);
+    }
+  }, true);
+})();
+</script>
+<script type="module" id="kmCloudBridgeFixV19">
+  import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/11.8.1/firebase-app.js";
+  import {
+    getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot
+  } from "https://www.gstatic.com/firebasejs/11.8.1/firebase-firestore.js";
+
+  try {
+    const cfg = window.__firebaseConfig || window.firebaseConfig || window.DEFAULT_FIREBASE_CONFIG || null;
+    const apps = typeof getApps === "function" ? getApps() : [];
+    let app = apps.length ? getApp() : null;
+    if (!app && cfg && typeof cfg === "object" && cfg.apiKey) {
+      app = initializeApp(cfg);
+    }
+    const db = app ? getFirestore(app) : (window.__kmCloud && window.__kmCloud.db) || null;
+    const appId = String(
+      (window.__kmCloud && window.__kmCloud.appId) ||
+      window.cloudAppId ||
+      window.__app_id ||
+      (app && app.options && app.options.appId) ||
+      "kumkom-prathom-default"
+    );
+
+    if (db) {
+      window.__kmCloud = Object.assign({}, window.__kmCloud || {}, {
+        app: app || (window.__kmCloud && window.__kmCloud.app) || null,
+        db,
+        appId,
+        doc,
+        getDoc,
+        setDoc,
+        updateDoc,
+        onSnapshot
+      });
+      window.__kmCloudReady = true;
+      window.__kmCloudBridgeError = "";
+      window.dispatchEvent(new CustomEvent("km:cloud-ready", { detail: window.__kmCloud }));
+    }
+  } catch (e) {
+    window.__kmCloudBridgeError = String((e && e.message) || e || "");
+  }
+</script>
 </body>
 </html>
+
+
 
 
 
