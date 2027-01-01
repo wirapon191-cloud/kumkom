@@ -2251,9 +2251,6 @@ function subscribeBackupBundlesRealtime() {
   if (window.__kmBackupSubBound) return;
   window.__kmBackupSubBound = true;
   if (window.__kmBackupSubBound) return;
-  window.__kmBackupSubBound = true;
-  if (!cloudReady || !cloudDb || !cloudUser) return;
-  try {
     if (cloudBackupUnsub) cloudBackupUnsub();
     const colRef = collection(cloudDb, 'artifacts', cloudAppId, 'public', 'data', 'backup_bundles');
     cloudBackupUnsub = onSnapshot(colRef, (snap) => {
@@ -2491,9 +2488,6 @@ function startRealtimeAiLearningListeners() {
   if (window.__kmAiListenersBound) return;
   window.__kmAiListenersBound = true;
   if (window.__kmAiListenersBound) return;
-  window.__kmAiListenersBound = true;
-  if (!cloudReady || !cloudDb || !cloudUser) return;
-  try {
     if (cloudWordsUnsub) cloudWordsUnsub();
     const wordsColRef = collection(cloudDb, 'artifacts', cloudAppId, 'public', 'data', 'global_ai_words');
     cloudWordsUnsub = onSnapshot(wordsColRef, (snap) => {
@@ -15629,28 +15623,3 @@ import { getApp, getApps } from "https://www.gstatic.com/firebasejs/11.8.1/fireb
 </script>
 </body>
 </html>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
