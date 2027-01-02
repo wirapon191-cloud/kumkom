@@ -15845,6 +15845,114 @@ import { getApp, getApps } from "https://www.gstatic.com/firebasejs/11.8.1/fireb
   if (typeof window.scheduleRecomputeAiTacticWeights === "function") window.scheduleRecomputeAiTacticWeights = () => {};
 })();
 </script>
+<script id="kumkom-history-page15-controller">
+(function(){
+  const PAGE_SIZE = 15;
+  window.__kumkomHistoryPageState = { pageSize: PAGE_SIZE, loadedCount: 0, exhausted: false, loading: false };
+  function ensureLoadMoreUi() {
+    const body = document.getElementById("cloudHistoryModalBody");
+    if (!body) return null;
+    let wrap = document.getElementById("kumkomHistoryPage15Wrap");
+    if (!wrap) {
+      wrap = document.createElement("div");
+      wrap.id = "kumkomHistoryPage15Wrap";
+      wrap.style.cssText = "margin-top:12px;text-align:center;display:flex;flex-direction:column;gap:8px;align-items:center;";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.id = "kumkomLoadMoreHistory15Btn";
+      btn.className = "mini-pill-btn";
+      btn.textContent = "โหลดเพิ่มอีก 15 อันดับ";
+      btn.style.cssText = "padding:8px 14px;font-weight:700;";
+      const status = document.createElement("div");
+      status.id = "kumkomHistoryPage15Status";
+      status.style.cssText = "font-size:0.82rem;opacity:0.85;";
+      wrap.appendChild(btn);
+      wrap.appendChild(status);
+      body.appendChild(wrap);
+      btn.addEventListener("click", () => {
+        if (typeof window.kumkomLoadNextHistoryPage15 === "function") window.kumkomLoadNextHistoryPage15();
+      });
+    }
+    return { body, wrap, btn: document.getElementById("kumkomLoadMoreHistory15Btn"), status: document.getElementById("kumkomHistoryPage15Status") };
+  }
+  function syncUiFromDom() {
+    const ui = ensureLoadMoreUi();
+    if (!ui) return;
+    const cards = Array.from(ui.body.children).filter(el => el.id !== "kumkomHistoryPage15Wrap");
+    const st = window.__kumkomHistoryPageState;
+    if (cards.length > PAGE_SIZE && !st.userExpanded) {
+      cards.slice(PAGE_SIZE).forEach(el => { el.dataset.kumkomPagedHidden = "1"; el.style.display = "none"; });
+    }
+    const visibleCount = cards.filter(el => el.style.display !== "none").length;
+    const hiddenCount = cards.filter(el => el.dataset.kumkomPagedHidden === "1").length;
+    st.loadedCount = visibleCount;
+    if (hiddenCount > 0) {
+      ui.btn.style.display = "";
+      ui.btn.disabled = false;
+      ui.status.textContent = "แสดงแล้ว " + visibleCount + " อันดับ (รอเปิดเพิ่มอีก " + Math.min(PAGE_SIZE, hiddenCount) + " อันดับ)";
+    } else if (typeof window.kumkomFetchMoreMatchesPage15 === "function" && !st.exhausted) {
+      ui.btn.style.display = "";
+      ui.btn.disabled = !!st.loading;
+      ui.status.textContent = st.loading ? "กำลังโหลด 15 อันดับถัดไป..." : "แสดงแล้ว " + visibleCount + " อันดับ";
+    } else {
+      ui.btn.style.display = "none";
+      ui.status.textContent = visibleCount > 0 ? "ครบทุกอันดับแล้ว (" + visibleCount + " แมตช์)" : "";
+    }
+  }
+  window.kumkomLoadNextHistoryPage15 = async function() {
+    const ui = ensureLoadMoreUi();
+    if (!ui) return;
+    const st = window.__kumkomHistoryPageState;
+    const hidden = Array.from(ui.body.children).filter(el => el.dataset.kumkomPagedHidden === "1");
+    if (hidden.length > 0) {
+      hidden.slice(0, PAGE_SIZE).forEach(el => { delete el.dataset.kumkomPagedHidden; el.style.display = ""; });
+      st.userExpanded = true;
+      syncUiFromDom();
+      return;
+    }
+    if (typeof window.kumkomFetchMoreMatchesPage15 === "function" && !st.exhausted && !st.loading) {
+      st.loading = true;
+      syncUiFromDom();
+      try { await window.kumkomFetchMoreMatchesPage15(PAGE_SIZE); } finally { st.loading = false; syncUiFromDom(); }
+    }
+  };
+  const body = document.getElementById("cloudHistoryModalBody");
+  if (body) {
+    const obs = new MutationObserver(() => { clearTimeout(obs._t); obs._t = setTimeout(syncUiFromDom, 60); });
+    obs.observe(body, { childList: true });
+    body.addEventListener("scroll", () => {
+      if (body.scrollTop + body.clientHeight >= body.scrollHeight - 48) {
+        window.kumkomLoadNextHistoryPage15();
+      }
+    }, { passive: true });
+  }
+  setTimeout(syncUiFromDom, 400);
+})();
+</script>
 </body>
 </html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
