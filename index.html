@@ -15757,6 +15757,86 @@ import { getApp, getApps } from "https://www.gstatic.com/firebasejs/11.8.1/fireb
   }
 })();
 </script>
+<script id="kumkom-l2-pack-and-inner-guards">
+(function(){
+  const L2_KEY = "kumkom_ai_pack_l2_v1";
+  const L2_TTL_MS = 12 * 60 * 60 * 1000;
+  let l2Inflight = null;
+
+  function applyAiPackToRuntime(pack) {
+    if (!pack || typeof pack !== "object") return;
+    try {
+      if (pack.highScoringWords && typeof aiLearningMemory !== "undefined" && aiLearningMemory.highScoringWords) {
+        Object.entries(pack.highScoringWords).forEach(([w, pts]) => {
+          const prev = aiLearningMemory.highScoringWords.get(w) || 0;
+          if (Number(pts) > prev) aiLearningMemory.highScoringWords.set(w, Number(pts));
+        });
+      }
+      if (Array.isArray(pack.excludedWords) && typeof NON_RID_EXCLUDED_WORDS !== "undefined") {
+        pack.excludedWords.forEach(w => { if (w) NON_RID_EXCLUDED_WORDS.add(String(w).trim()); });
+      }
+    } catch (_) {}
+  }
+
+  window.kumkomFetchAiPackL2 = async function(force = false) {
+    try {
+      const raw = localStorage.getItem(L2_KEY);
+      if (raw && !force) {
+        const cached = JSON.parse(raw);
+        if (cached && typeof cached.ts === "number" && (Date.now() - cached.ts) < L2_TTL_MS && cached.pack) {
+          applyAiPackToRuntime(cached.pack);
+          return cached.pack;
+        }
+      }
+    } catch (_) {}
+    if (l2Inflight) return l2Inflight;
+    l2Inflight = (async () => {
+      try {
+        const c = window.__kmCloud;
+        if (!c || !c.db || !c.doc || !c.getDoc) return null;
+        const appId = c.appId || "crossword-primary-default";
+        const ref = c.doc(c.db, "artifacts", appId, "public", "data", "ai_packs", "latest");
+        const snap = await c.getDoc(ref);
+        if (!snap || !snap.exists || !snap.exists()) return null;
+        const pack = snap.data() || {};
+        try { localStorage.setItem(L2_KEY, JSON.stringify({ ts: Date.now(), pack })); } catch (_) {}
+        applyAiPackToRuntime(pack);
+        return pack;
+      } catch (_) { return null; }
+      finally { l2Inflight = null; }
+    })();
+    return l2Inflight;
+  };
+
+  // Inner guard: cap matches cache/results to 20 & throttle member bulk syncs
+  const origLoadMatches = window.loadCloudMatches;
+  if (typeof origLoadMatches === "function" && !origLoadMatches.__kumkomCapped) {
+    const wrappedMatches = async function(...args) {
+      const res = await origLoadMatches.apply(this, args);
+      if (Array.isArray(res) && res.length > 20) return res.slice(0, 20);
+      return res;
+    };
+    wrappedMatches.__kumkomCapped = true;
+    window.loadCloudMatches = wrappedMatches;
+  }
+
+  const memberCooldownKey = "kumkom_member_bulk_cd_v1";
+  ["pullPasswordsFromFirestore", "syncPlainPasswordsFromCloud"].forEach(fnName => {
+    const fn = window[fnName];
+    if (typeof fn === "function" && !fn.__kumkomThrottled) {
+      const wrapped = async function(...args) {
+        const now = Date.now();
+        const until = Number(localStorage.getItem(memberCooldownKey) || 0);
+        if (now < until) return;
+        localStorage.setItem(memberCooldownKey, String(now + 15 * 60 * 1000));
+        return await fn.apply(this, args);
+      };
+      wrapped.__kumkomThrottled = true;
+      window[fnName] = wrapped;
+    }
+  });
+})();
+</script>
 </body>
 </html>
 
