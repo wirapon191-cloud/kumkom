@@ -4066,6 +4066,11 @@ if (w.length >= 2 && (pts >= 18 || isBridgeWord) && /^[ก-๛]+$/.test(w)) {
 };
 
 window.syncGlobalAiWordsFromCloud = async function() {
+  const __kumkomSyncAiTtlMs = 15 * 60 * 1000;
+  const __nowAi = Date.now();
+  if (window.__kumkomSyncAiInflight) return window.__kumkomSyncAiInflight;
+  try { const c = JSON.parse(localStorage.getItem('__kumkomSyncAiCache_v1') || 'null'); if (c && c.exp > __nowAi && c.data) return c.data; } catch (_) {}
+  if (__nowAi < Number(localStorage.getItem('__kumkomSyncAiErrUntil') || 0)) return {};
   const connected = await ensureCloudConnected();
   if (!connected || !cloudDb || !cloudUser) return 0;
   try {
@@ -4095,6 +4100,11 @@ window.syncGlobalAiWordsFromCloud = async function() {
 };
 
 window.fetchCloudMatchesHistory = async function() {
+  const __kumkomHistTtlMs = 10 * 60 * 1000;
+  const __nowHist = Date.now();
+  if (window.__kumkomHistInflight) return window.__kumkomHistInflight;
+  try { const c = JSON.parse(localStorage.getItem('__kumkomHistCache_v1') || 'null'); if (c && c.exp > __nowHist && Array.isArray(c.items)) return c.items; } catch (_) {}
+  if (__nowHist < Number(localStorage.getItem('__kumkomHistErrUntil') || 0)) return [];
   const connected = await ensureCloudConnected();
   if (!connected || !cloudDb || !cloudUser) return [];
   try {
