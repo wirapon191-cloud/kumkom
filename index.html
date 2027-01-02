@@ -2262,51 +2262,53 @@ function subscribeBackupBundlesRealtime() {
   try {
     if (cloudBackupUnsub) cloudBackupUnsub();
     const colRef = collection(cloudDb, 'artifacts', cloudAppId, 'public', 'data', 'backup_bundles');
-    cloudBackupUnsub = onSnapshot(colRef, (snap) => {
-      const mergedBundle = {
-        addedWords: (window.cloudAddedWords || []).map((x) => x.word),
-        removedWords: (window.cloudRemovedWords || []).map((x) => x.word),
-        topWords: { ...(window.cloudBackupTopWords || {}) }
-      };
-
-      snap.forEach((docSnap) => {
-        const d = docSnap.data() || {};
-        if (docSnap.id === 'backup_dict_overrides') {
-          if (Array.isArray(d.addedWords)) mergedBundle.addedWords = d.addedWords;
-          if (Array.isArray(d.removedWords)) mergedBundle.removedWords = d.removedWords;
-        }
-        if (docSnap.id === 'backup_ai_top_words' && d.topWords && typeof d.topWords === 'object') {
-          mergedBundle.topWords = { ...mergedBundle.topWords, ...d.topWords };
-        }
-      });
-
-      for (const w of mergedBundle.addedWords) {
-        if (typeof w === 'string' && w.length >= 2) {
-          if (typeof NON_RID_EXCLUDED_WORDS !== 'undefined') NON_RID_EXCLUDED_WORDS.delete(w);
-          if (typeof DICTIONARY_WORDS !== 'undefined') DICTIONARY_WORDS.add(w);
-        }
-      }
-      for (const w of mergedBundle.removedWords) {
-        if (typeof w === 'string' && w.length >= 2) {
-          if (typeof NON_RID_EXCLUDED_WORDS !== 'undefined') NON_RID_EXCLUDED_WORDS.add(w);
-          if (typeof DICTIONARY_WORDS !== 'undefined') DICTIONARY_WORDS.delete(w);
-        }
-      }
-
-      window.cloudBackupTopWords = mergedBundle.topWords;
-      if (typeof aiLearningMemory !== 'undefined') {
-        for (const [w, pts] of Object.entries(mergedBundle.topWords)) {
-          const score = Number(pts) || 0;
-          if (w && score > (aiLearningMemory.highScoringWords.get(w) || 0)) {
-            aiLearningMemory.highScoringWords.set(w, score);
+    if (window.__kumkomEnableBootSnapshots === true) {
+      cloudBackupUnsub = onSnapshot(colRef, (snap) => {
+        const mergedBundle = {
+          addedWords: (window.cloudAddedWords || []).map((x) => x.word),
+          removedWords: (window.cloudRemovedWords || []).map((x) => x.word),
+          topWords: { ...(window.cloudBackupTopWords || {}) }
+        };
+  
+        snap.forEach((docSnap) => {
+          const d = docSnap.data() || {};
+          if (docSnap.id === 'backup_dict_overrides') {
+            if (Array.isArray(d.addedWords)) mergedBundle.addedWords = d.addedWords;
+            if (Array.isArray(d.removedWords)) mergedBundle.removedWords = d.removedWords;
+          }
+          if (docSnap.id === 'backup_ai_top_words' && d.topWords && typeof d.topWords === 'object') {
+            mergedBundle.topWords = { ...mergedBundle.topWords, ...d.topWords };
+          }
+        });
+  
+        for (const w of mergedBundle.addedWords) {
+          if (typeof w === 'string' && w.length >= 2) {
+            if (typeof NON_RID_EXCLUDED_WORDS !== 'undefined') NON_RID_EXCLUDED_WORDS.delete(w);
+            if (typeof DICTIONARY_WORDS !== 'undefined') DICTIONARY_WORDS.add(w);
           }
         }
-      }
-
-      try {
-        localStorage.setItem(AI_BACKUP_BUNDLE_CACHE_KEY, JSON.stringify({ ...mergedBundle, updatedAt: Date.now() }));
-      } catch (e) {}
-    }, () => {});
+        for (const w of mergedBundle.removedWords) {
+          if (typeof w === 'string' && w.length >= 2) {
+            if (typeof NON_RID_EXCLUDED_WORDS !== 'undefined') NON_RID_EXCLUDED_WORDS.add(w);
+            if (typeof DICTIONARY_WORDS !== 'undefined') DICTIONARY_WORDS.delete(w);
+          }
+        }
+  
+        window.cloudBackupTopWords = mergedBundle.topWords;
+        if (typeof aiLearningMemory !== 'undefined') {
+          for (const [w, pts] of Object.entries(mergedBundle.topWords)) {
+            const score = Number(pts) || 0;
+            if (w && score > (aiLearningMemory.highScoringWords.get(w) || 0)) {
+              aiLearningMemory.highScoringWords.set(w, score);
+            }
+          }
+        }
+  
+        try {
+          localStorage.setItem(AI_BACKUP_BUNDLE_CACHE_KEY, JSON.stringify({ ...mergedBundle, updatedAt: Date.now() }));
+        } catch (e) {}
+      }, () => {});
+    }
   } catch (e) {}
 }
 
@@ -2399,20 +2401,22 @@ function subscribeGlobalAiFailures() {
   try {
     if (cloudFailuresUnsub) cloudFailuresUnsub();
     const colRef = collection(cloudDb, 'artifacts', cloudAppId, 'public', 'data', 'global_ai_failures');
-    cloudFailuresUnsub = onSnapshot(colRef, (snap) => {
-      const cur = clampPenaltyWeights(window.cachedAiPenaltyWeights);
-      snap.forEach((docSnap) => {
-        const d = docSnap.data();
-        if (!d || !d.caseType) return;
-        const delta = Math.min(4, Number(d.countDelta) || 1);
-        if (d.caseType === 'exposed_5x') cur.exposed5x = Math.max(cur.exposed5x, Math.min(40, cur.exposed5x + delta));
-        if (d.caseType === 'exposed_4x') cur.exposed4x = Math.max(cur.exposed4x, Math.min(30, cur.exposed4x + delta));
-        if (d.caseType === 'bad_replace') cur.badReplace = Math.max(cur.badReplace, Math.min(25, cur.badReplace + delta));
-        if (d.caseType === 'low_score_blank') cur.lowScoreBlank = Math.max(cur.lowScoreBlank, Math.min(35, cur.lowScoreBlank + delta));
-      });
-      window.cachedAiPenaltyWeights = clampPenaltyWeights(cur);
-      saveAiAutoTuningWeights();
-    }, () => {});
+    if (window.__kumkomEnableBootSnapshots === true) {
+      cloudFailuresUnsub = onSnapshot(colRef, (snap) => {
+        const cur = clampPenaltyWeights(window.cachedAiPenaltyWeights);
+        snap.forEach((docSnap) => {
+          const d = docSnap.data();
+          if (!d || !d.caseType) return;
+          const delta = Math.min(4, Number(d.countDelta) || 1);
+          if (d.caseType === 'exposed_5x') cur.exposed5x = Math.max(cur.exposed5x, Math.min(40, cur.exposed5x + delta));
+          if (d.caseType === 'exposed_4x') cur.exposed4x = Math.max(cur.exposed4x, Math.min(30, cur.exposed4x + delta));
+          if (d.caseType === 'bad_replace') cur.badReplace = Math.max(cur.badReplace, Math.min(25, cur.badReplace + delta));
+          if (d.caseType === 'low_score_blank') cur.lowScoreBlank = Math.max(cur.lowScoreBlank, Math.min(35, cur.lowScoreBlank + delta));
+        });
+        window.cachedAiPenaltyWeights = clampPenaltyWeights(cur);
+        saveAiAutoTuningWeights();
+      }, () => {});
+    }
   } catch (e) {}
 }
 
@@ -2498,81 +2502,89 @@ function startRealtimeAiLearningListeners() {
   try {
     if (cloudWordsUnsub) cloudWordsUnsub();
     const wordsColRef = collection(cloudDb, 'artifacts', cloudAppId, 'public', 'data', 'global_ai_words');
-    cloudWordsUnsub = onSnapshot(wordsColRef, (snap) => {
-      let mergedCount = 0;
-      snap.forEach((docSnap) => {
-        const data = docSnap.data();
-        if (data && data.word && typeof data.word === 'string' && data.word.length >= 2) {
-          if (typeof aiLearningMemory !== 'undefined') {
-            const prev = aiLearningMemory.highScoringWords.get(data.word) || 0;
-            const incoming = Number(data.pts) || 0;
-            if (incoming > prev) {
-              aiLearningMemory.highScoringWords.set(data.word, incoming);
-              mergedCount++;
+    if (window.__kumkomEnableBootSnapshots === true) {
+      cloudWordsUnsub = onSnapshot(wordsColRef, (snap) => {
+        let mergedCount = 0;
+        snap.forEach((docSnap) => {
+          const data = docSnap.data();
+          if (data && data.word && typeof data.word === 'string' && data.word.length >= 2) {
+            if (typeof aiLearningMemory !== 'undefined') {
+              const prev = aiLearningMemory.highScoringWords.get(data.word) || 0;
+              const incoming = Number(data.pts) || 0;
+              if (incoming > prev) {
+                aiLearningMemory.highScoringWords.set(data.word, incoming);
+                mergedCount++;
+              }
             }
           }
+        });
+        if (mergedCount > 0 && typeof saveAiLearningMemory === 'function') {
+          saveAiLearningMemory();
         }
-      });
-      if (mergedCount > 0 && typeof saveAiLearningMemory === 'function') {
-        saveAiLearningMemory();
-      }
-    }, () => {});
+      }, () => {});
+    }
 
     if (cloudTacticsUnsub) cloudTacticsUnsub();
     const tacticsColRef = collection(cloudDb, 'artifacts', cloudAppId, 'public', 'data', 'global_ai_tactics');
-    cloudTacticsUnsub = onSnapshot(tacticsColRef, (snap) => {
-      const list = [];
-      snap.forEach((docSnap) => {
-        list.push({ id: docSnap.id, ...docSnap.data() });
-      });
-      list.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-      window.cloudAiTactics = list.slice(0, 60);
- if (typeof scheduleRecomputeAiTacticWeights === 'function') {
-        scheduleRecomputeAiTacticWeights();
-      }
-    }, () => {});
+    if (window.__kumkomEnableBootSnapshots === true) {
+      cloudTacticsUnsub = onSnapshot(tacticsColRef, (snap) => {
+        const list = [];
+        snap.forEach((docSnap) => {
+          list.push({ id: docSnap.id, ...docSnap.data() });
+        });
+        list.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+        window.cloudAiTactics = list.slice(0, 60);
+   if (typeof scheduleRecomputeAiTacticWeights === 'function') {
+          scheduleRecomputeAiTacticWeights();
+        }
+      }, () => {});
+    }
     if (typeof subscribeGlobalAiFailures === 'function') subscribeGlobalAiFailures();
 
 
     // 3. ซิงก์รายการคำศัพท์ที่เพิ่มใหม่ / ลบออก แบบเรียลไทม์ (Custom Dictionary Overrides)
     if (cloudCustomDictUnsub) cloudCustomDictUnsub();
     const customDictColRef = collection(cloudDb, 'artifacts', cloudAppId, 'public', 'data', 'global_custom_dict');
-    cloudCustomDictUnsub = onSnapshot(customDictColRef, (snap) => {
-      const added = [];
-      const removed = [];
-      snap.forEach((docSnap) => {
-        const d = docSnap.data();
-        if (!d || !d.word) return;
-        const w = String(d.word).trim();
-        if (!w || !/^[ก-๛]+$/.test(w)) return;
-        if (d.action === 'add') {
-          added.push({ word: w, note: d.note || '', updatedAt: d.updatedAt || 0 });
-          if (typeof NON_RID_EXCLUDED_WORDS !== 'undefined') NON_RID_EXCLUDED_WORDS.delete(w);
-          if (typeof DICTIONARY_WORDS !== 'undefined') DICTIONARY_WORDS.add(w);
-        } else if (d.action === 'remove') {
-          removed.push({ word: w, note: d.note || '', updatedAt: d.updatedAt || 0 });
-          if (typeof NON_RID_EXCLUDED_WORDS !== 'undefined') NON_RID_EXCLUDED_WORDS.add(w);
-          if (typeof DICTIONARY_WORDS !== 'undefined') DICTIONARY_WORDS.delete(w);
-        }
-      });
-      added.sort((a, b) => b.updatedAt - a.updatedAt);
-      removed.sort((a, b) => b.updatedAt - a.updatedAt);
-      window.cloudAddedWords = added;
-      window.cloudRemovedWords = removed;
-      if (typeof updatePreviewBox === 'function') updatePreviewBox();
-    }, () => {});
+    if (window.__kumkomEnableBootSnapshots === true) {
+      cloudCustomDictUnsub = onSnapshot(customDictColRef, (snap) => {
+        const added = [];
+        const removed = [];
+        snap.forEach((docSnap) => {
+          const d = docSnap.data();
+          if (!d || !d.word) return;
+          const w = String(d.word).trim();
+          if (!w || !/^[ก-๛]+$/.test(w)) return;
+          if (d.action === 'add') {
+            added.push({ word: w, note: d.note || '', updatedAt: d.updatedAt || 0 });
+            if (typeof NON_RID_EXCLUDED_WORDS !== 'undefined') NON_RID_EXCLUDED_WORDS.delete(w);
+            if (typeof DICTIONARY_WORDS !== 'undefined') DICTIONARY_WORDS.add(w);
+          } else if (d.action === 'remove') {
+            removed.push({ word: w, note: d.note || '', updatedAt: d.updatedAt || 0 });
+            if (typeof NON_RID_EXCLUDED_WORDS !== 'undefined') NON_RID_EXCLUDED_WORDS.add(w);
+            if (typeof DICTIONARY_WORDS !== 'undefined') DICTIONARY_WORDS.delete(w);
+          }
+        });
+        added.sort((a, b) => b.updatedAt - a.updatedAt);
+        removed.sort((a, b) => b.updatedAt - a.updatedAt);
+        window.cloudAddedWords = added;
+        window.cloudRemovedWords = removed;
+        if (typeof updatePreviewBox === 'function') updatePreviewBox();
+      }, () => {});
+    }
 
     // 4. ซิงก์รายการคำศัพท์ที่กดยืนยันทั้งหมดแบบเรียลไทม์ (เรียงล่าสุดอยู่ด้านบนเสมอ)
     if (cloudAllWordsUnsub) cloudAllWordsUnsub();
     const allWordsColRef = collection(cloudDb, 'artifacts', cloudAppId, 'public', 'data', 'global_all_words');
-    cloudAllWordsUnsub = onSnapshot(allWordsColRef, (snap) => {
-      const list = [];
-      snap.forEach((docSnap) => {
-        list.push({ id: docSnap.id, ...docSnap.data() });
-      });
-      list.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-      window.cloudAllWords = list;
-    }, () => {});
+    if (window.__kumkomEnableBootSnapshots === true) {
+      cloudAllWordsUnsub = onSnapshot(allWordsColRef, (snap) => {
+        const list = [];
+        snap.forEach((docSnap) => {
+          list.push({ id: docSnap.id, ...docSnap.data() });
+        });
+        list.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+        window.cloudAllWords = list;
+      }, () => {});
+    }
   } catch (e) {}
 }
 
