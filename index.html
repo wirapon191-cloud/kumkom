@@ -15981,6 +15981,40 @@ import { getApp, getApps } from "https://www.gstatic.com/firebasejs/11.8.1/fireb
   });
 })();
 </script>
+<script id="kumkom-hard-only-ai-gate">
+(function(){
+  window.kumkomIsHardAi = function() {
+    const raw = (
+      window.__kumkomAiDifficulty ||
+      window.aiDifficulty ||
+      window.currentAiDifficulty ||
+      localStorage.getItem("kumkom_ai_difficulty") ||
+      localStorage.getItem("aiDifficulty") ||
+      ""
+    );
+    const v = String(raw).toLowerCase().trim();
+    return v === "hard" || v === "เก่ง" || v === "pro";
+  };
+  const origDup = window.kumkomIsDuplicatePairWords;
+  if (typeof origDup === "function" && !origDup.__hardGate) {
+    const gatedDup = function(words) {
+      if (!window.kumkomIsHardAi()) return false;
+      return origDup.apply(this, arguments);
+    };
+    gatedDup.__hardGate = true;
+    window.kumkomIsDuplicatePairWords = gatedDup;
+  }
+  const origBonus = window.kumkomComputeStructureBonus;
+  if (typeof origBonus === "function" && !origBonus.__hardGate) {
+    const gatedBonus = function(move) {
+      if (!window.kumkomIsHardAi()) return 0;
+      return origBonus.apply(this, arguments);
+    };
+    gatedBonus.__hardGate = true;
+    window.kumkomComputeStructureBonus = gatedBonus;
+  }
+})();
+</script>
 </body>
 </html>
 
