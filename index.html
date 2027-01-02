@@ -16061,6 +16061,119 @@ import { getApp, getApps } from "https://www.gstatic.com/firebasejs/11.8.1/fireb
   }
 })();
 </script>
+<script id="kumkom-ai-length-link-bonus">
+(function(){
+  function cleanWord(w) {
+    return String(w || "").replace(/[[^]]*]/g, "").replace(/s+/g, "").trim();
+  }
+  if (typeof window.kumkomComputeStructureBonus !== "function") {
+    window.kumkomComputeStructureBonus = function(move) {
+      if (!move || typeof move !== "object") return 0;
+      const raw = move.words || move.formedWords || move.wordList || [];
+      const words = Array.isArray(raw) ? raw.map(cleanWord).filter(Boolean) : [];
+      if (!words.length) return 0;
+      const uniqueCount = new Set(words).size;
+      const maxLen = Math.max(...words.map(w => [...w].length));
+      const linkBonus = Math.max(0, uniqueCount - 1) * 6;
+      const lenBonus = Math.max(0, maxLen - 3) * 4;
+      const multiDirBonus = (move.crossCount && Number(move.crossCount) > 1) ? Number(move.crossCount) * 5 : 0;
+      return Math.min(45, linkBonus + lenBonus + multiDirBonus);
+    };
+  }
+})();
+</script>
+<script id="kumkom-hard-planner-engine">
+(function(){
+  function isHard() {
+    return typeof window.kumkomIsHardAi === "function" ? !!window.kumkomIsHardAi() : false;
+  }
+  function readBoardSignals(move) {
+    const m = move || {};
+    const cells = Array.isArray(m.cells) ? m.cells : (Array.isArray(m.placements) ? m.placements : []);
+    let multHits = 0, highMult = 0, openNeighbors = 0;
+    cells.forEach((c) => {
+      if (!c) return;
+      const mult = Number(c.mult || c.multiplier || c.bonus || 1);
+      if (mult > 1) { multHits += 1; if (mult >= 3) highMult += 1; }
+      openNeighbors += Number(c.openAdj || c.adjOpen || 0);
+    });
+    const words = Array.isArray(m.words || m.formedWords || m.wordList) ? (m.words || m.formedWords || m.wordList) : [];
+    const dupPen = (typeof window.kumkomIsDuplicatePairWords === "function" && window.kumkomIsDuplicatePairWords(words)) ? 45 : 0;
+    const structBonus = (typeof window.kumkomComputeStructureBonus === "function") ? window.kumkomComputeStructureBonus(m) : 0;
+    return { multHits, highMult, openNeighbors, dupPen, structBonus };
+  }
+  if (typeof window.kumkomEvaluateHardPlan !== "function") {
+    window.kumkomEvaluateHardPlan = function(move, baseScore) {
+      const raw = Number(baseScore != null ? baseScore : (move && (move.score ?? move.totalScore ?? move.points)) || 0);
+      if (!isHard()) return raw;
+      const sig = readBoardSignals(move);
+      const planned = raw + sig.structBonus + (sig.multHits * 5 + sig.highMult * 8) - Math.min(24, sig.openNeighbors * 2) - sig.dupPen;
+      if (typeof window.kumkomHardPack4Adjust === "function") return window.kumkomHardPack4Adjust(move, planned);
+      return planned;
+    };
+  }
+})();
+</script>
+<script id="kumkom-hard-bingo-exchange-guard">
+(function(){
+  function isHard() {
+    return typeof window.kumkomIsHardAi === "function" ? !!window.kumkomIsHardAi() : false;
+  }
+  function clean(w) {
+    return String(w || "").replace(/[[^]]*]/g, "").replace(/s+/g, "").trim();
+  }
+  window.kumkomHardBingoAndBalanceAdjust = function(move, currentScore) {
+    let s = Number(currentScore || 0);
+    if (!isHard() || !move || typeof move !== "object") return s;
+    const placedCount = Number(move.tilesPlaced ?? move.placedCount ?? (Array.isArray(move.cells) ? move.cells.length : 0) ?? 0);
+    const rawWords = move.words || move.formedWords || move.wordList || [];
+    const words = Array.isArray(rawWords) ? rawWords.map(clean).filter(Boolean) : [];
+    const maxLen = words.length ? Math.max(...words.map(w => [...w].length)) : 0;
+    // Bonus for near-BINGO / multi-tile setup
+    if (placedCount >= 7) s += 40;
+    else if (placedCount >= 5) s += 14;
+    else if (placedCount >= 4) s += 6;
+    // Penalize dumping low-score short words unless high multiplier
+    const basePts = Number(move.score ?? move.totalScore ?? move.points ?? 0);
+    if (placedCount <= 2 && maxLen <= 2 && basePts < 16) s -= 18;
+    // Rack/vowel balance bonus if provided
+    if (typeof move.vowelBalanceBonus === "number") s += move.vowelBalanceBonus;
+    // Trailing endgame urgency (behind by 60+ & bag <= 16)
+    const gap = Number((window.playerScore ?? 0) - (window.aiScore ?? 0));
+    const bagLeft = Number(move.bagCount ?? window.tileBagCount ?? 99);
+    if (gap >= 60 && bagLeft <= 16) {
+      s += basePts * 0.25;
+      if (move.blocksHighMult) s += 18;
+    }
+    return s;
+  };
+  const origEval = window.kumkomEvaluateHardPlan;
+  if (typeof origEval === "function" && !origEval.__bingoEx) {
+    const wrapped = function(move, baseScore) {
+      const base = origEval.apply(this, arguments);
+      return window.kumkomHardBingoAndBalanceAdjust(move, base);
+    };
+    wrapped.__bingoEx = true;
+    window.kumkomEvaluateHardPlan = wrapped;
+  }
+  const exNames = ["shouldAiExchangeTiles", "canAiExchangeRack", "decideAiExchangeOrPass"];
+  exNames.forEach((fn) => {
+    const orig = window[fn];
+    if (typeof orig === "function" && !orig.__hardExGuard) {
+      const wrapped = function(ctx, ...rest) {
+        const res = orig.apply(this, [ctx, ...rest]);
+        if (!isHard()) return res;
+        const gap = Number((ctx && ctx.gap) ?? ((window.playerScore ?? 0) - (window.aiScore ?? 0)));
+        const bagLeft = Number((ctx && ctx.bagCount) ?? window.tileBagCount ?? 99);
+        if (gap >= 60 && bagLeft <= 18) return false;
+        return res;
+      };
+      wrapped.__hardExGuard = true;
+      window[fn] = wrapped;
+    }
+  });
+})();
+</script>
 </body>
 </html>
 
