@@ -15837,30 +15837,14 @@ import { getApp, getApps } from "https://www.gstatic.com/firebasejs/11.8.1/fireb
   });
 })();
 </script>
+<script id="kumkom-disable-word-tactic-sync">
+(function(){
+  window.__kumkomSaveWordAndTacticHistory = false;
+  const noopAsync = async () => null;
+  if (typeof window.saveMoveAndTacticToCloud === "function") window.saveMoveAndTacticToCloud = noopAsync;
+  if (typeof window.scheduleRecomputeAiTacticWeights === "function") window.scheduleRecomputeAiTacticWeights = () => {};
+})();
+</script>
 </body>
 </html>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
