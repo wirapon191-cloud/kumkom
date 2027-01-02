@@ -2184,6 +2184,12 @@ async function syncBackupBundlesToCloud(extraWordsMap = null) {
 }
 
 async function loadBackupBundlesFromCloud() {
+  const __forceLoad = false;
+  const __nowLoad = Date.now();
+  if (!__forceLoad && window.__kumkomLoadBackupInflight) return window.__kumkomLoadBackupInflight;
+  if (!__forceLoad && (window.__kumkomLoadBackupLastAt || 0) && (__nowLoad - window.__kumkomLoadBackupLastAt < 10 * 60 * 1000)) return;
+  window.__kumkomLoadBackupLastAt = __nowLoad;
+  // __kumkomLoadBackupGate
   const connected = await ensureCloudConnected();
   if (!connected || !cloudDb || !cloudUser) return false;
   try {
@@ -2248,6 +2254,10 @@ async function loadBackupBundlesFromCloud() {
 }
 
 function subscribeBackupBundlesRealtime() {
+  const __nowSub = Date.now();
+  if (window.__kumkomSubBackupUnsub && (__nowSub - (window.__kumkomSubBackupLastAt || 0) < 60000)) return window.__kumkomSubBackupUnsub;
+  window.__kumkomSubBackupLastAt = __nowSub;
+  // __kumkomSubBackupGate
   if (!cloudReady || !cloudDb || !cloudUser) return;
   try {
     if (cloudBackupUnsub) cloudBackupUnsub();
@@ -2600,7 +2610,7 @@ async function initCloudBackend() {
     if (cloudReady) {
       await loadBackupBundlesFromCloud();
       await window.syncGlobalAiWordsFromCloud();
-      startRealtimeAiLearningListeners();subscribeBackupBundlesRealtime();if (window.aiStrategyHub && typeof window.aiStrategyHub.subscribeRealtime === 'function') {
+      startRealtimeAiLearningListeners(); if (typeof subscribeBackupBundlesRealtime === 'function' && !window.__kumkomSubBackupUnsub) { window.__kumkomSubBackupUnsub = subscribeBackupBundlesRealtime(); }if (window.aiStrategyHub && typeof window.aiStrategyHub.subscribeRealtime === 'function') {
   window.aiStrategyHub.subscribeRealtime();
 }window.fetchCloudMatchesHistory().catch(() => {});
     }
@@ -10960,6 +10970,70 @@ window.addEventListener('DOMContentLoaded', () => {
     try { initCloudBackend(); } catch (e) {}
   }, 50);
 });
+
+
+// __KUMKOM_FS_GUARD_INSTALLED__
+(() => {
+  const CACHE_PREFIX = 'KUMKOM_FS_CACHE_V1:';
+  const DEFAULT_TTL_MS = 6 * 60 * 60 * 1000;
+  const inflightGetDocs = new Map();
+  const activeListeners = new Map();
+
+  window.__kumkomFsGuard = {
+    clearAllListeners() {
+      for (const [k, unsub] of activeListeners.entries()) {
+        try { if (typeof unsub === 'function') unsub(); } catch (_) {}
+        activeListeners.delete(k);
+      }
+    },
+    getCache(key) {
+      try {
+        const raw = localStorage.getItem(CACHE_PREFIX + key);
+        if (!raw) return null;
+        const obj = JSON.parse(raw);
+        if (!obj || Date.now() > obj.exp) return null;
+        return obj.data;
+      } catch (_) { return null; }
+    },
+    setCache(key, data, ttlMs = DEFAULT_TTL_MS) {
+      try {
+        localStorage.setItem(CACHE_PREFIX + key, JSON.stringify({
+          exp: Date.now() + ttlMs,
+          data
+        }));
+      } catch (_) {}
+    },
+    async cachedGetDocs(cacheKey, fetcher, ttlMs = DEFAULT_TTL_MS) {
+      const hit = this.getCache(cacheKey);
+      if (hit !== null) return hit;
+      if (inflightGetDocs.has(cacheKey)) return inflightGetDocs.get(cacheKey);
+      const promise = (async () => {
+        try {
+          const res = await fetcher();
+          this.setCache(cacheKey, res, ttlMs);
+          return res;
+        } finally {
+          inflightGetDocs.delete(cacheKey);
+        }
+      })();
+      inflightGetDocs.set(cacheKey, promise);
+      return promise;
+    },
+    registerListener(key, factory) {
+      if (activeListeners.has(key)) {
+        return activeListeners.get(key);
+      }
+      const unsub = factory();
+      const wrapped = () => {
+        try { if (typeof unsub === 'function') unsub(); } catch (_) {}
+        activeListeners.delete(key);
+      };
+      activeListeners.set(key, wrapped);
+      return wrapped;
+    }
+  };
+})();
+
 </script>
 <script>
   // === ตัวเชื่อมปุ่ม "เริ่มใหม่" กับ Google Play Billing ===
