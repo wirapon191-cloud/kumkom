@@ -5572,6 +5572,10 @@ function restoreDictionaryCacheFromStorage() {
 }
 
 async function discoverRepoDictionaryPaths() {
+  const __nowCdn = Date.now();
+  const __cdUntil = Number(localStorage.getItem('__kumkomJsdelivrCooldownUntil') || 0);
+  const __cdnBlocked = __nowCdn < __cdUntil;
+  try { const cached = JSON.parse(localStorage.getItem('__kumkomDictPathsCache_v1') || 'null'); if (cached && cached.exp > __nowCdn && Array.isArray(cached.ridPaths)) return { ridPaths: cached.ridPaths, lexiconPaths: cached.lexiconPaths || [] }; } catch (_) {}
   const ridPaths = [];
   const lexitronPaths = [];
   const classifyFile = (fullPath) => {
@@ -12389,6 +12393,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
     async function runNextChunk() {
       if (isLoading) return;
+        if (Date.now() < Number(localStorage.getItem('__kumkomBgFsCooldownUntil') || 0)) { return; } // __kumkomBgCooldownSkip
       if (!canLoadNow()) {
         stopFlag = true;
         return;
@@ -12405,6 +12410,13 @@ window.addEventListener('DOMContentLoaded', () => {
         await tasks[currentStep]();
         currentStep += 1;
       } catch (e) {
+        const __msg = String((e && (e.code || e.message)) || e || '');
+        const __isPermOrQuota = /permission-denied|resource-exhausted|missing or insufficient permissions|quota/i.test(__msg);
+        if (__isPermOrQuota) {
+          try { localStorage.setItem('__kumkomBgFsCooldownUntil', String(Date.now() + 6 * 60 * 60 * 1000)); } catch (_) {}
+          if (typeof currentStep === 'number' && Array.isArray(tasks)) currentStep = tasks.length;
+          return;
+        }
         console.warn('BG loader step skipped:', currentStep, e);
         currentStep += 1;
       } finally {
