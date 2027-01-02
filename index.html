@@ -15731,6 +15731,32 @@ import { getApp, getApps } from "https://www.gstatic.com/firebasejs/11.8.1/fireb
   setTimeout(install, 500);
 })();
 </script>
+<script id="kumkom-bulk-getdocs-guard">
+(function(){
+  window.__kumkomBulkTtlMs = 10 * 60 * 1000;
+  window.__kumkomBulkMemCache = window.__kumkomBulkMemCache || new Map();
+  const origGetDocs = window.__kmCloud && window.__kmCloud.getDocs;
+  if (typeof origGetDocs === "function" && !origGetDocs.__kumkomGuarded) {
+    const wrapped = async function(colRef) {
+      try {
+        const path = (colRef && (colRef.path || (colRef._key && colRef._key.path && colRef._key.path.segments && colRef._key.path.segments.join("/")))) || "";
+        const isBulk = /\/(matches|dict_suggestions|members)$/.test(path);
+        if (isBulk) {
+          const now = Date.now();
+          const hit = window.__kumkomBulkMemCache.get(path);
+          if (hit && (now - hit.ts) < window.__kumkomBulkTtlMs) return hit.snap;
+          const snap = await origGetDocs.call(this, colRef);
+          window.__kumkomBulkMemCache.set(path, { ts: now, snap });
+          return snap;
+        }
+      } catch (_) {}
+      return await origGetDocs.call(this, colRef);
+    };
+    wrapped.__kumkomGuarded = true;
+    window.__kmCloud.getDocs = wrapped;
+  }
+})();
+</script>
 </body>
 </html>
 
