@@ -15929,6 +15929,58 @@ import { getApp, getApps } from "https://www.gstatic.com/firebasejs/11.8.1/fireb
   setTimeout(syncUiFromDom, 400);
 })();
 </script>
+<script id="kumkom-ai-dup-pair-filter">
+(function(){
+  function normWord(w) {
+    return String(w || "").replace(/[[^]]*]/g, "").replace(/s+/g, "").trim();
+  }
+  window.kumkomIsDuplicatePairWords = function(words) {
+    if (!Array.isArray(words) || words.length < 2) return false;
+    for (let i = 1; i < words.length; i++) {
+      const a = normWord(words[i - 1]);
+      const b = normWord(words[i]);
+      if (a && b && a === b) return true;
+    }
+    return false;
+  };
+  // Hook AI move scoring (heuristic) without touching Firestore or old-word modals
+  const scoreNames = ["scoreAiMove", "evaluateAiMove", "rankAiMoves", "scoreMoveForAi"];
+  scoreNames.forEach((fn) => {
+    const orig = window[fn];
+    if (typeof orig === "function" && !orig.__kumkomDupGuard) {
+      const wrapped = function(move, ...rest) {
+        const res = orig.apply(this, [move, ...rest]);
+        const list = (move && (move.words || move.formedWords || move.wordList)) || [];
+        if (window.kumkomIsDuplicatePairWords(list)) {
+          if (typeof res === "number") return res - 35;
+          if (res && typeof res === "object") {
+            if (typeof res.score === "number") res.score -= 35;
+            if (typeof res.learningBonus === "number") res.learningBonus = 0;
+            res.__dupPairPenalized = true;
+          }
+        }
+        return res;
+      };
+      wrapped.__kumkomDupGuard = true;
+      window[fn] = wrapped;
+    }
+  });
+  // Hook local AI learning memory updates (no Firestore write)
+  const learnNames = ["recordAiLearningWord", "updateAiLearningMemory", "learnAiHighScoreWords"];
+  learnNames.forEach((fn) => {
+    const orig = window[fn];
+    if (typeof orig === "function" && !orig.__kumkomDupLearnGuard) {
+      const wrapped = function(payload, ...rest) {
+        const words = Array.isArray(payload) ? payload : (payload && (payload.words || payload.formedWords || (payload.word ? [payload.word] : []))) || [];
+        if (window.kumkomIsDuplicatePairWords(words)) return null;
+        return orig.apply(this, [payload, ...rest]);
+      };
+      wrapped.__kumkomDupLearnGuard = true;
+      window[fn] = wrapped;
+    }
+  });
+})();
+</script>
 </body>
 </html>
 
