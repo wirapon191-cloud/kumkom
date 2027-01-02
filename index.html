@@ -16015,6 +16015,52 @@ import { getApp, getApps } from "https://www.gstatic.com/firebasejs/11.8.1/fireb
   }
 })();
 </script>
+<script id="kumkom-hard-ai-pack4">
+(function(){
+  function isHard() {
+    return typeof window.kumkomIsHardAi === "function" ? !!window.kumkomIsHardAi() : false;
+  }
+  const recentWords = [];
+  const EXCLUDED = new Set(["ฟา"]);
+  function clean(w) {
+    return String(w || "").replace(/[[^]]*]/g, "").replace(/s+/g, "").trim();
+  }
+  window.kumkomHardPack4Adjust = function(move, currentScore) {
+    let s = Number(currentScore || 0);
+    if (!isHard() || !move || typeof move !== "object") return s;
+    const raw = move.words || move.formedWords || move.wordList || [];
+    const words = Array.isArray(raw) ? raw.map(clean).filter(Boolean) : [];
+    // 1) Non-RID / excluded guard
+    const nonRidSet = window.NON_RID_EXCLUDED_WORDS instanceof Set ? window.NON_RID_EXCLUDED_WORDS : null;
+    if (words.some(w => EXCLUDED.has(w) || (nonRidSet && nonRidSet.has(w)))) s -= 40;
+    // 2) Recent cooldown (avoid repeating same words across recent turns)
+    const cooldownHits = words.filter(w => recentWords.includes(w)).length;
+    if (cooldownHits > 0) s -= cooldownHits * 12;
+    // 3) Rack/leave balance hint (if provided)
+    if (typeof move.leavePenalty === "number") s -= move.leavePenalty;
+    // 4) Endgame bag awareness (if provided)
+    const bagLeft = Number(move.bagCount ?? window.tileBagCount ?? 99);
+    if (bagLeft <= 10 && move.blocksHighMult) s += 15;
+    return s;
+  };
+  window.kumkomRecordHardTurnWords = function(words) {
+    if (!isHard() || !Array.isArray(words)) return;
+    words.map(clean).filter(Boolean).forEach(w => {
+      recentWords.push(w);
+      if (recentWords.length > 24) recentWords.shift();
+    });
+  };
+  const origEval = window.kumkomEvaluateHardPlan;
+  if (typeof origEval === "function" && !origEval.__pack4) {
+    const wrapped = function(move, baseScore) {
+      const base = origEval.apply(this, arguments);
+      return window.kumkomHardPack4Adjust(move, base);
+    };
+    wrapped.__pack4 = true;
+    window.kumkomEvaluateHardPlan = wrapped;
+  }
+})();
+</script>
 </body>
 </html>
 
